@@ -1,0 +1,45 @@
+{
+	"schemaVersion": 1,
+	"id": "kevins-minigames",
+	"version": "${version}",
+	"name": "Kevin's Minigames",
+	"description": "This is an example description! Tell everyone what your mod is about!",
+	"authors": [
+		"Me!"
+	],
+	"contact": {
+		"homepage": "https://fabricmc.net/",
+		"sources": "https://github.com/FabricMC/fabric-example-mod"
+	},
+	"license": "CC0-1.0",
+	"icon": "assets/kevins-minigames/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			{
+				"value": "com.kevinthegreat.kevinsminigames.KevinSMinigames",
+				"adapter": "kotlin"
+			}
+		],
+		"client": [
+			{
+				"value": "com.kevinthegreat.kevinsminigames.client.KevinSMinigamesClient",
+				"adapter": "kotlin"
+			}
+		]
+	},
+	"mixins": [
+		"kevins-minigames.mixins.json",
+		{
+			"config": "kevins-minigames.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.4.1",
+		"java": ">=25",
+		"fabric-api": "*",
+		"fabric-language-kotlin": "*"
+	}
+}
