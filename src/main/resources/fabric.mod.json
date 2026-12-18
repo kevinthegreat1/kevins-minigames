@@ -3,27 +3,27 @@
 	"id": "kevins-minigames",
 	"version": "${version}",
 	"name": "Kevin's Minigames",
-	"description": "This is an example description! Tell everyone what your mod is about!",
+	"description": "A collection of minigames that you can host",
 	"authors": [
-		"Me!"
+		"Kevinthegreat"
 	],
 	"contact": {
-		"homepage": "https://fabricmc.net/",
-		"sources": "https://github.com/FabricMC/fabric-example-mod"
+		"homepage": "https://github.com/kevinthegreat1/kevins-minigames",
+		"sources": "https://github.com/kevinthegreat1/kevins-minigames"
 	},
-	"license": "CC0-1.0",
+	"license": "GPL-3.0-or-later",
 	"icon": "assets/kevins-minigames/icon.png",
 	"environment": "*",
 	"entrypoints": {
 		"main": [
 			{
-				"value": "com.kevinthegreat.kevinsminigames.KevinSMinigames",
+				"value": "com.kevinthegreat.kevinsminigames.KevinsMinigames",
 				"adapter": "kotlin"
 			}
 		],
 		"client": [
 			{
-				"value": "com.kevinthegreat.kevinsminigames.client.KevinSMinigamesClient",
+				"value": "com.kevinthegreat.kevinsminigames.client.KevinsMinigamesClient",
 				"adapter": "kotlin"
 			}
 		]
