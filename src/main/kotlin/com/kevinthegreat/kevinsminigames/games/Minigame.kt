@@ -31,16 +31,16 @@ abstract class Minigame(val type: MinigameType<*>, val server: MinecraftServer) 
     }
 
     fun start(): MinigameStartResult {
-        if (players.size < type.minPlayers) {
-            return MinigameStartResult.NOT_ENOUGH_PLAYERS
-        }
-
         if (started) {
             return MinigameStartResult.ALREADY_STARTED
         }
+
+        if (players.size < type.minPlayers) {
+            return MinigameStartResult.NOT_ENOUGH_PLAYERS
+        }
         started = true
 
-        if (type.assignUnassignedPlayers) {
+        if (type.assignUnassignedPlayers && teams.isNotEmpty()) {
             val shuffledTeams = teams.shuffled()
             players.filter { it.team !in teams }
                 .shuffled()

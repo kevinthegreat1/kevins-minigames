@@ -3,6 +3,7 @@ package com.kevinthegreat.kevinsminigames
 import com.kevinthegreat.kevinsminigames.games.TestGame
 import net.fabricmc.api.ModInitializer
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
 import net.minecraft.resources.Identifier
 import net.minecraft.server.MinecraftServer
 import org.slf4j.LoggerFactory
@@ -25,7 +26,12 @@ object KevinsMinigames : ModInitializer {
 			minigameManagers[server]?.endAll()
 			minigameManagers.remove(server)
 		}
+
 		MinigameCommands.init()
+
+		ServerPlayConnectionEvents.DISCONNECT.register { listener, server ->
+			minigameManagers[server]?.removePlayer(listener.player)
+		}
 	}
 
 	fun id(path: String): Identifier = Identifier.fromNamespaceAndPath(MOD_ID, path)

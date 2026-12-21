@@ -7,8 +7,8 @@ import net.minecraft.server.MinecraftServer
 abstract class MinigameType<out T : Minigame> {
     abstract val id: Identifier
     abstract val name: String
-    val minPlayers = 1
-    val assignUnassignedPlayers = true
+    open val minPlayers = 1
+    open val assignUnassignedPlayers = true
 
     abstract fun create(server: MinecraftServer): T
 }

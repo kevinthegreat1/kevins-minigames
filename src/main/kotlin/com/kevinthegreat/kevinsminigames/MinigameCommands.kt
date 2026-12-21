@@ -2,12 +2,14 @@ package com.kevinthegreat.kevinsminigames
 
 import com.kevinthegreat.kevinsminigames.games.Minigame
 import com.kevinthegreat.kevinsminigames.utils.MinigameEndResult
+import com.kevinthegreat.kevinsminigames.utils.MinigameJoinResult
 import com.kevinthegreat.kevinsminigames.utils.MinigameStartResult
 import com.kevinthegreat.kevinsminigames.utils.sendMessage
 import com.mojang.brigadier.Command
 import com.mojang.brigadier.builder.RequiredArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.exceptions.Dynamic2CommandExceptionType
+import com.mojang.brigadier.exceptions.Dynamic3CommandExceptionType
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
@@ -44,7 +46,7 @@ object MinigameCommands {
     private val ERROR_PLAYER = SimpleCommandExceptionType(Component.literal("You must be a player to use this command"))
     private val ERROR_MINIGAME_ARG = DynamicCommandExceptionType { Component.literal("Invalid minigame argument $it") }
     private val ERROR_MINIGAME_OF_SOURCE = SimpleCommandExceptionType(Component.literal("You are not in a minigame"))
-    private val ERROR_ADD_PLAYER = Dynamic2CommandExceptionType { minigame, player -> Component.literal("Failed to add player $player to minigame $minigame") }
+    private val ERROR_ADD_PLAYER = Dynamic3CommandExceptionType { minigame, player, reason -> Component.literal("Failed to add player $player to minigame $minigame since $reason") }
     private val ERROR_REMOVE_PLAYER = Dynamic2CommandExceptionType { minigame, player -> Component.literal("Failed to remove player $player from minigame $minigame") }
     private val ERROR_JOIN_TEAM = Dynamic2CommandExceptionType { minigame, team -> Component.literal("Failed to join team $team in minigame $minigame") }
     private val ERROR_START_GAME = Dynamic2CommandExceptionType { minigame, reason -> Component.literal("Failed to start minigame $minigame since $reason") }
@@ -138,12 +140,12 @@ object MinigameCommands {
         val minigame = getMinigame(context)
         val player = getPlayer(context)
 
-        val added = manager.addPlayer(minigame, player)
+        val joinResult = manager.addPlayer(minigame, player)
 
-        if (added) {
+        if (joinResult == MinigameJoinResult.SUCCESS) {
             context.source.sendSuccess({ Component.literal("You have joined ${minigame.name}") }, false)
         } else {
-            throw ERROR_ADD_PLAYER.create(minigame.name, player.displayName.string)
+            throw ERROR_ADD_PLAYER.create(minigame.name, player.displayName.string, joinResult.reason)
         }
 
         return Command.SINGLE_SUCCESS
@@ -154,7 +156,7 @@ object MinigameCommands {
         val minigame = getMinigameOfSource(context)
         val player = getPlayer(context)
 
-        val removed = manager.removePlayer(minigame, player)
+        val removed = manager.removePlayer(player)
 
         if (removed) {
             context.source.sendSuccess({ Component.literal("You have left ${minigame.type.name}") }, false)
