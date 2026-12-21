@@ -1,0 +1,14 @@
+package com.kevinthegreat.kevinsminigames
+
+import com.kevinthegreat.kevinsminigames.games.Minigame
+import net.minecraft.resources.Identifier
+import net.minecraft.server.MinecraftServer
+
+abstract class MinigameType<out T : Minigame> {
+    abstract val id: Identifier
+    abstract val name: String
+    val minPlayers = 1
+    val assignUnassignedPlayers = true
+
+    abstract fun create(server: MinecraftServer): T
+}

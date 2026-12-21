@@ -1,7 +1,10 @@
 package com.kevinthegreat.kevinsminigames
 
+import com.kevinthegreat.kevinsminigames.games.TestGame
 import net.fabricmc.api.ModInitializer
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
 import net.minecraft.resources.Identifier
+import net.minecraft.server.MinecraftServer
 import org.slf4j.LoggerFactory
 
 object KevinsMinigames : ModInitializer {
@@ -9,7 +12,21 @@ object KevinsMinigames : ModInitializer {
 
 	private val LOGGER = LoggerFactory.getLogger(MOD_ID)
 
-	override fun onInitialize() {}
+	val minigames = listOf(
+		TestGame
+	).associateBy { it.id }.toMutableMap()
+	val minigameManagers = mutableMapOf<MinecraftServer, MinigameManager>()
+
+	override fun onInitialize() {
+		ServerLifecycleEvents.SERVER_STARTED.register { server ->
+			minigameManagers[server] = MinigameManager(server)
+		}
+		ServerLifecycleEvents.SERVER_STOPPING.register { server ->
+			minigameManagers[server]?.endAll()
+			minigameManagers.remove(server)
+		}
+		MinigameCommands.init()
+	}
 
 	fun id(path: String): Identifier = Identifier.fromNamespaceAndPath(MOD_ID, path)
 }
