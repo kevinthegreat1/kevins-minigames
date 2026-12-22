@@ -1,18 +1,29 @@
 package com.kevinthegreat.kevinsminigames.games
 
 import com.kevinthegreat.kevinsminigames.MinigameType
+import com.kevinthegreat.kevinsminigames.team.TeamData
 import com.kevinthegreat.kevinsminigames.utils.MinigameEndResult
 import com.kevinthegreat.kevinsminigames.utils.MinigameStartResult
+import com.kevinthegreat.kevinsminigames.utils.sendTitle
+import net.minecraft.core.GlobalPos
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.numbers.NumberFormat
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.level.storage.LevelData
+import net.minecraft.world.scores.DisplaySlot
+import net.minecraft.world.scores.Objective
 import net.minecraft.world.scores.PlayerTeam
 import net.minecraft.world.scores.TeamColor
+import net.minecraft.world.scores.criteria.ObjectiveCriteria
 import java.util.*
 
 abstract class Minigame(val type: MinigameType<*>, val server: MinecraftServer) {
+    private val level = server.getLevel(type.dimension) ?: throw IllegalStateException("Level ${type.dimension} not found")
     protected val players = mutableSetOf<ServerPlayer>()
-    abstract val teams: Set<PlayerTeam>
+    open val teams: Map<PlayerTeam, TeamData> = emptyMap()
+    open val objectives: Set<Objective> = emptySet()
     private var started = false
 
     protected fun addTeam(name: String, color: TeamColor) =
@@ -21,13 +32,42 @@ abstract class Minigame(val type: MinigameType<*>, val server: MinecraftServer) 
             .also { it.color = Optional.of(color) }
             .also { it.setPlayerSuffix(Component.literal(" [$name]")) }
 
-    fun addPlayer(player: ServerPlayer) = players.add(player)
+    protected fun addObjective(
+        name: String,
+        criteria: ObjectiveCriteria = ObjectiveCriteria.DUMMY,
+        displayName: String,
+        displaySlot: DisplaySlot? = DisplaySlot.SIDEBAR,
+        renderType: ObjectiveCriteria.RenderType = criteria.defaultRenderType,
+        displayAutoUpdate: Boolean = false,
+        numberFormat: NumberFormat? = null,
+    ) = server.scoreboard.addObjective(
+        "${type.id.namespace}_${type.id.path}_$name",
+        criteria,
+        Component.literal("[${type.name}] ").append(displayName),
+        renderType,
+        displayAutoUpdate,
+        numberFormat,
+    ).also { objective -> displaySlot?.let { server.scoreboard.setDisplayObjective(it, objective) } }
+
+    fun addPlayer(player: ServerPlayer): Boolean {
+        if (!players.add(player)) return false
+
+        if (started) configurePlayer(player)
+
+        return true
+    }
+
     fun hasPlayer(player: ServerPlayer) = players.contains(player)
+
     fun removePlayer(player: ServerPlayer): Boolean {
-        if (player.team in teams) {
+        if (!players.remove(player)) return false
+
+        if (player.team in teams.keys) {
             server.scoreboard.removePlayerFromTeam(player.scoreboardName)
         }
-        return players.remove(player)
+        objectives.forEach { server.scoreboard.resetSinglePlayerScore(player, it) }
+
+        return true
     }
 
     fun start(): MinigameStartResult {
@@ -41,8 +81,8 @@ abstract class Minigame(val type: MinigameType<*>, val server: MinecraftServer) 
         started = true
 
         if (type.assignUnassignedPlayers && teams.isNotEmpty()) {
-            val shuffledTeams = teams.shuffled()
-            players.filter { it.team !in teams }
+            val shuffledTeams = teams.keys.shuffled()
+            players.filter { it.team !in teams.keys }
                 .shuffled()
                 .forEach { player ->
                     val smallestTeam = shuffledTeams.minBy { it.players.size }
@@ -51,12 +91,26 @@ abstract class Minigame(val type: MinigameType<*>, val server: MinecraftServer) 
                 }
         }
 
+        players.forEach(::configurePlayer)
         onStart()
 
         return MinigameStartResult.SUCCESS
     }
 
-    open fun onStart() {}
+    private fun configurePlayer(player: ServerPlayer) {
+        objectives.forEach { server.scoreboard.getOrCreatePlayerScore(player, it, true).set(0) }
+
+        val teamData = teams[player.team]
+        val spawnPos = teamData?.spawnPos ?: level.respawnData.pos()
+        val yaw = teamData?.spawnYaw ?: level.respawnData.yaw
+        val pitch = teamData?.spawnPitch ?: level.respawnData.pitch
+        player.setRespawnPosition(ServerPlayer.RespawnConfig(LevelData.RespawnData(GlobalPos(level.dimension(), spawnPos), yaw, pitch), false), false)
+        player.teleportTo(level, spawnPos.x.toDouble(), spawnPos.y.toDouble(), spawnPos.z.toDouble(), emptySet(), yaw, pitch, true)
+    }
+
+    open fun onStart() {
+        sendTitle(players, Component.literal("Starting ${type.name}"), ::ClientboundSetTitleTextPacket)
+    }
 
     fun end(force: Boolean = false): MinigameEndResult {
         if (!force && !started) {
@@ -70,10 +124,13 @@ abstract class Minigame(val type: MinigameType<*>, val server: MinecraftServer) 
         return MinigameEndResult.SUCCESS
     }
 
-    open fun onEnd() {}
+    open fun onEnd() {
+        sendTitle(players, Component.literal("Ending ${type.name}"), ::ClientboundSetTitleTextPacket)
+    }
 
     fun cleanUp() {
-        teams.forEach { server.scoreboard.removePlayerTeam(it) }
+        teams.keys.forEach(server.scoreboard::removePlayerTeam)
+        objectives.forEach(server.scoreboard::removeObjective)
         players.clear()
     }
 }

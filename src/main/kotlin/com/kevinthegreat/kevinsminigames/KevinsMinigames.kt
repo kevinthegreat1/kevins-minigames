@@ -1,5 +1,6 @@
 package com.kevinthegreat.kevinsminigames
 
+import com.kevinthegreat.kevinsminigames.games.PvpGame
 import com.kevinthegreat.kevinsminigames.games.TestGame
 import net.fabricmc.api.ModInitializer
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
@@ -14,7 +15,8 @@ object KevinsMinigames : ModInitializer {
 	private val LOGGER = LoggerFactory.getLogger(MOD_ID)
 
 	val minigames = listOf(
-		TestGame
+		TestGame,
+		PvpGame,
 	).associateBy { it.id }.toMutableMap()
 	val minigameManagers = mutableMapOf<MinecraftServer, MinigameManager>()
 

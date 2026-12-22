@@ -24,12 +24,11 @@ class MinigameManager(val server: MinecraftServer) {
         .any()
 
     fun joinTeam(minigame: Minigame, player: ServerPlayer, team: PlayerTeam): Boolean {
-        if (minigame.teams.contains(team)) {
-            server.scoreboard.addPlayerToTeam(player.scoreboardName, team)
-            return true
-        } else {
-            return false
-        }
+        if (!minigame.teams.containsKey(team)) return false
+
+        server.scoreboard.addPlayerToTeam(player.scoreboardName, team)
+
+        return true
     }
 
     fun start(minigame: MinigameType<*>) = getMinigameOrCreate(minigame).start()

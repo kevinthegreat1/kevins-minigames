@@ -39,7 +39,7 @@ object MinigameCommands {
         } catch (_: Exception) {
             return@serverOnly builder.buildFuture()
         }
-        return@serverOnly SuggestionContext.suggest(minigame.teams.map { it.name }, builder)
+        return@serverOnly SuggestionContext.suggest(minigame.teams.keys.map { it.name }, builder)
     }
 
     private val ERROR_MANAGER = SimpleCommandExceptionType(Component.literal("No minigame manager found for this server"))
