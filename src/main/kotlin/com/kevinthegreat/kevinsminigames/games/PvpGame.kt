@@ -6,7 +6,7 @@ import net.minecraft.server.MinecraftServer
 import net.minecraft.world.scores.criteria.ObjectiveCriteria
 
 class PvpGame(server: MinecraftServer) : Minigame(Companion, server) {
-    override val objectives = setOf(
+    override val objectives = mapOf(
         addObjective("kills", ObjectiveCriteria.KILL_COUNT_PLAYERS, "Kills")
     )
 

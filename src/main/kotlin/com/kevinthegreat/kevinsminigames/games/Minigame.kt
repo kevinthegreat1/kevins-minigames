@@ -23,7 +23,7 @@ abstract class Minigame(val type: MinigameType<*>, val server: MinecraftServer) 
     private val level = server.getLevel(type.dimension) ?: throw IllegalStateException("Level ${type.dimension} not found")
     protected val players = mutableSetOf<ServerPlayer>()
     open val teams: Map<PlayerTeam, TeamData> = emptyMap()
-    open val objectives: Set<Objective> = emptySet()
+    open val objectives: Map<Objective, DisplaySlot?> = emptyMap()
     private var started = false
 
     protected fun addTeam(name: String, color: TeamColor) =
@@ -47,7 +47,7 @@ abstract class Minigame(val type: MinigameType<*>, val server: MinecraftServer) 
         renderType,
         displayAutoUpdate,
         numberFormat,
-    ).also { objective -> displaySlot?.let { server.scoreboard.setDisplayObjective(it, objective) } }
+    ) to displaySlot
 
     fun addPlayer(player: ServerPlayer): Boolean {
         if (!players.add(player)) return false
@@ -65,7 +65,7 @@ abstract class Minigame(val type: MinigameType<*>, val server: MinecraftServer) 
         if (player.team in teams.keys) {
             server.scoreboard.removePlayerFromTeam(player.scoreboardName)
         }
-        objectives.forEach { server.scoreboard.resetSinglePlayerScore(player, it) }
+        objectives.keys.forEach { server.scoreboard.resetSinglePlayerScore(player, it) }
 
         return true
     }
@@ -92,13 +92,14 @@ abstract class Minigame(val type: MinigameType<*>, val server: MinecraftServer) 
         }
 
         players.forEach(::configurePlayer)
+        objectives.forEach { (objective, slot) -> slot?.let { server.scoreboard.setDisplayObjective(it, objective) } }
         onStart()
 
         return MinigameStartResult.SUCCESS
     }
 
     private fun configurePlayer(player: ServerPlayer) {
-        objectives.forEach { server.scoreboard.getOrCreatePlayerScore(player, it, true).set(0) }
+        objectives.keys.forEach { server.scoreboard.getOrCreatePlayerScore(player, it, true).set(0) }
 
         val teamData = teams[player.team]
         val spawnPos = teamData?.spawnPos ?: level.respawnData.pos()
@@ -130,7 +131,7 @@ abstract class Minigame(val type: MinigameType<*>, val server: MinecraftServer) 
 
     fun cleanUp() {
         teams.keys.forEach(server.scoreboard::removePlayerTeam)
-        objectives.forEach(server.scoreboard::removeObjective)
+        objectives.keys.forEach(server.scoreboard::removeObjective)
         players.clear()
     }
 }
