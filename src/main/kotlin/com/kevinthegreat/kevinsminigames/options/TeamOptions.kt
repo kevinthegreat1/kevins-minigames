@@ -1,0 +1,5 @@
+package com.kevinthegreat.kevinsminigames.options
+
+import net.minecraft.core.BlockPos
+
+data class TeamOptions(val spawnPos: BlockPos? = null, val spawnYaw: Float? = null, val spawnPitch: Float? = null)

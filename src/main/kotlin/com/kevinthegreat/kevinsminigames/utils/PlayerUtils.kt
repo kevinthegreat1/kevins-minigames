@@ -7,6 +7,12 @@ import net.minecraft.network.protocol.Packet
 import net.minecraft.server.level.ServerPlayer
 import java.util.function.Function
 
+fun clearInventory(player: ServerPlayer) {
+    player.inventory.clearOrCountMatchingItems({ true }, false, -1, player.inventoryMenu.getCraftSlots())
+    player.containerMenu.broadcastChanges()
+    player.inventoryMenu.slotsChanged(player.inventory)
+}
+
 fun sendTitle(players: Collection<ServerPlayer>, message: Component, factory: Function<Component, Packet<*>>) {
     players.forEach {
         it.connection.send(

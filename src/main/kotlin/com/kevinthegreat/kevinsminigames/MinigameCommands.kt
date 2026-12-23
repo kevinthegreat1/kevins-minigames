@@ -15,6 +15,7 @@ import com.mojang.brigadier.exceptions.SimpleCommandExceptionType
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
+import net.minecraft.commands.arguments.BooleanArgument
 import net.minecraft.commands.arguments.EntityArgument
 import net.minecraft.commands.arguments.IdentifierArgument
 import net.minecraft.commands.arguments.TeamArgument
@@ -76,7 +77,9 @@ object MinigameCommands {
                         )
                     ).then(
                         Commands.literal("end").then(
-                            minigameArg().executes(::endGame)
+                            minigameArg().then(
+                                forceArg().executes { endGame(it, BooleanArgument.getBool(it, "force")) }
+                            ).executes(::endGame)
                         )
                     )
             )
@@ -92,13 +95,16 @@ object MinigameCommands {
     private fun teamArg(): RequiredArgumentBuilder<CommandSourceStack, String> =
         Commands.argument("team", TeamArgument.team()).suggests(SUGGEST_TEAMS)
 
+    private fun forceArg(): RequiredArgumentBuilder<CommandSourceStack, Boolean> =
+        Commands.argument("force", BooleanArgument.bool())
+
     private fun getManager(context: CommandContext<*>): MinigameManager {
         val server = when (val source = context.source) {
             is CommandSourceStack -> source.server
             is SuggestionContext -> source.server()
             else -> throw ERROR_MANAGER.create()
         }
-        return KevinsMinigames.minigameManagers[server] ?: throw ERROR_MANAGER.create()
+        return KevinsMinigames.getManager(server) ?: throw ERROR_MANAGER.create()
     }
 
     private fun getPlayer(context: CommandContext<*>): ServerPlayer = when (val source = context.source) {
@@ -107,12 +113,12 @@ object MinigameCommands {
         else -> throw ERROR_PLAYER.create()
     }
 
-    private fun getMinigame(context: CommandContext<CommandSourceStack>): MinigameType<*> {
+    private fun getMinigame(context: CommandContext<CommandSourceStack>): MinigameType {
         val id = IdentifierArgument.getId(context, "minigame")
         return KevinsMinigames.minigames[id] ?: throw ERROR_MINIGAME_ARG.create(id)
     }
 
-    private fun getMinigameOfSource(context: CommandContext<*>): Minigame {
+    private fun getMinigameOfSource(context: CommandContext<*>): Minigame<*> {
         val player = getPlayer(context)
         return getManager(context).getMinigameOf(player) ?: throw ERROR_MINIGAME_OF_SOURCE.create()
     }
@@ -199,11 +205,11 @@ object MinigameCommands {
         return Command.SINGLE_SUCCESS
     }
 
-    private fun endGame(context: CommandContext<CommandSourceStack>): Int {
+    private fun endGame(context: CommandContext<CommandSourceStack>, force: Boolean = false): Int {
         val manager = getManager(context)
         val minigame = getMinigame(context)
 
-        val endResult = manager.end(minigame)
+        val endResult = manager.end(minigame, force)
 
         if (endResult == MinigameEndResult.SUCCESS) {
             context.source.sendSuccess({ Component.literal("Ended ${minigame.name}") }, false)

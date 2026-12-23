@@ -4,17 +4,18 @@ import com.kevinthegreat.kevinsminigames.games.Minigame
 import com.kevinthegreat.kevinsminigames.utils.MinigameEndResult
 import com.kevinthegreat.kevinsminigames.utils.MinigameJoinResult
 import net.minecraft.server.MinecraftServer
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.scores.PlayerTeam
 
 class MinigameManager(val server: MinecraftServer) {
-    private val games = mutableMapOf<MinigameType<*>, Minigame>()
+    private val games = mutableMapOf<MinigameType, Minigame<*>>()
 
-    fun getMinigame(minigame: MinigameType<*>) = games[minigame]
-    fun getMinigameOrCreate(minigame: MinigameType<*>) = games.getOrPut(minigame) { minigame.create(server) }
+    fun getMinigame(minigame: MinigameType) = games[minigame]
+    fun getMinigameOrCreate(minigame: MinigameType) = games.getOrPut(minigame) { minigame.create(server) }
     fun getMinigameOf(player: ServerPlayer) = games.values.firstOrNull { it.hasPlayer(player) }
 
-    fun addPlayer(minigame: MinigameType<*>, player: ServerPlayer): MinigameJoinResult {
+    fun addPlayer(minigame: MinigameType, player: ServerPlayer): MinigameJoinResult {
         getMinigameOf(player)?.let { if (it.type != minigame) return MinigameJoinResult.IN_ANOTHER_GAME }
         return if (getMinigameOrCreate(minigame).addPlayer(player)) MinigameJoinResult.SUCCESS else MinigameJoinResult.ALREADY_JOINED
     }
@@ -23,7 +24,7 @@ class MinigameManager(val server: MinecraftServer) {
         .map { it.removePlayer(player) }
         .any()
 
-    fun joinTeam(minigame: Minigame, player: ServerPlayer, team: PlayerTeam): Boolean {
+    fun joinTeam(minigame: Minigame<*>, player: ServerPlayer, team: PlayerTeam): Boolean {
         if (!minigame.teams.containsKey(team)) return false
 
         server.scoreboard.addPlayerToTeam(player.scoreboardName, team)
@@ -31,19 +32,27 @@ class MinigameManager(val server: MinecraftServer) {
         return true
     }
 
-    fun start(minigame: MinigameType<*>) = getMinigameOrCreate(minigame).start()
+    fun start(minigame: MinigameType) = getMinigameOrCreate(minigame).start()
+        .also { KevinsMinigames.info("Attempted to start minigame '${minigame.name}' with result '$it'.") }
 
-    fun end(minigame: MinigameType<*>): MinigameEndResult {
-        val endResult = getMinigame(minigame)?.end() ?: return MinigameEndResult.NOT_STARTED
+    internal fun tick(level: ServerLevel) = games.values.filter { it.level == level }
+        .filter { it.tickInternal() }
+        .forEach { end(it) }
+
+    fun end(minigame: MinigameType, force: Boolean = false) = end(getMinigame(minigame), force)
+
+    fun end(minigame: Minigame<*>?, force: Boolean = false): MinigameEndResult {
+        val endResult = minigame?.end(force) ?: return MinigameEndResult.NOT_STARTED
 
         if (endResult == MinigameEndResult.SUCCESS) {
-            games.remove(minigame)
+            games.remove(minigame.type)
         }
 
+        KevinsMinigames.info("Attempted to end minigame '${minigame.type.name}' with force=$force and result '$endResult'.")
         return endResult
     }
 
-    fun endAll() {
-        games.values.forEach { it.end(true) }
+    fun endAll(force: Boolean = false) {
+        games.values.toList().forEach { end(it, force) }
     }
 }
