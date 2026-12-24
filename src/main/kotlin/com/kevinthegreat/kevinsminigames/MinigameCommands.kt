@@ -1,6 +1,8 @@
 package com.kevinthegreat.kevinsminigames
 
+import com.kevinthegreat.kevinsminigames.games.GameWithOptions
 import com.kevinthegreat.kevinsminigames.games.Minigame
+import com.kevinthegreat.kevinsminigames.options.MinigameOptions
 import com.kevinthegreat.kevinsminigames.utils.MinigameEndResult
 import com.kevinthegreat.kevinsminigames.utils.MinigameJoinResult
 import com.kevinthegreat.kevinsminigames.utils.MinigameStartResult
@@ -16,6 +18,7 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
 import net.minecraft.commands.arguments.BooleanArgument
+import net.minecraft.commands.arguments.CompoundTagArgument
 import net.minecraft.commands.arguments.EntityArgument
 import net.minecraft.commands.arguments.IdentifierArgument
 import net.minecraft.commands.arguments.TeamArgument
@@ -52,6 +55,8 @@ object MinigameCommands {
     private val ERROR_JOIN_TEAM = Dynamic2CommandExceptionType { minigame, team -> Component.literal("Failed to join team $team in minigame $minigame") }
     private val ERROR_START_GAME = Dynamic2CommandExceptionType { minigame, reason -> Component.literal("Failed to start minigame $minigame since $reason") }
     private val ERROR_END_GAME = Dynamic2CommandExceptionType { minigame, reason -> Component.literal("Failed to end minigame $minigame since $reason") }
+    private val ERROR_NO_OPTIONS = SimpleCommandExceptionType(Component.literal("This minigame has no options"))
+    private val ERROR_INVALID_OPTIONS = SimpleCommandExceptionType(Component.literal("Invalid option values"))
 
     fun init() {
         CommandRegistrationCallback.EVENT.register { dispatcher, _, _ ->
@@ -80,6 +85,18 @@ object MinigameCommands {
                             minigameArg().then(
                                 forceArg().executes { endGame(it, BooleanArgument.getBool(it, "force")) }
                             ).executes(::endGame)
+                        )
+                    ).then(
+                        Commands.literal("options").then(
+                            Commands.literal("apply").then(
+                                minigameArg().then(
+                                    Commands.argument("values", CompoundTagArgument.compoundTag()).executes(::applyOptions)
+                                )
+                            )
+                        ).then(
+                            minigameArg().then(
+                                playersArg().executes(::showOptionsToPlayers)
+                            ).executes(::showOptionsToSelf)
                         )
                     )
             )
@@ -216,6 +233,36 @@ object MinigameCommands {
         } else {
             throw ERROR_END_GAME.create(minigame.name, endResult.reason)
         }
+
+        return Command.SINGLE_SUCCESS
+    }
+
+    private fun showOptionsToSelf(context: CommandContext<CommandSourceStack>) =
+        showOptions(context, listOf(getPlayer(context)))
+
+    private fun showOptionsToPlayers(context: CommandContext<CommandSourceStack>) =
+        showOptions(context, EntityArgument.getPlayers(context, "players"))
+
+    private fun showOptions(context: CommandContext<CommandSourceStack>, players: Collection<ServerPlayer>): Int {
+        val manager = getManager(context)
+        val minigame = getMinigame(context)
+        val game = manager.getMinigameOrCreate(minigame) as? GameWithOptions<*> ?: throw ERROR_NO_OPTIONS.create()
+
+        game.openOptionsDialog(players)
+
+        context.source.sendSuccess({ Component.literal("Opened options for ${minigame.name}") }, false)
+
+        return Command.SINGLE_SUCCESS
+    }
+
+    private fun applyOptions(context: CommandContext<CommandSourceStack>): Int {
+        val minigame = getMinigame(context)
+        val options = (minigame as? MinigameOptions<*>)?.options ?: throw ERROR_NO_OPTIONS.create()
+        val values = CompoundTagArgument.getCompoundTag(context, "values")
+
+        if (!options.applyTag(values)) throw ERROR_INVALID_OPTIONS.create()
+
+        context.source.sendSuccess({ Component.literal("Updated options for ${minigame.name}") }, false)
 
         return Command.SINGLE_SUCCESS
     }

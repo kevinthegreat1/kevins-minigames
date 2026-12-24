@@ -15,8 +15,4 @@ abstract class MinigameType {
     open val gameMode = GameType.DEFAULT_MODE
 
     abstract fun create(server: MinecraftServer): Minigame<*>
-
-    abstract class Timed : MinigameType() {
-        abstract val timeLimit: Int
-    }
 }
