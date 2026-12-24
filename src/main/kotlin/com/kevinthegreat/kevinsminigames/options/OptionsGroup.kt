@@ -3,8 +3,12 @@ package com.kevinthegreat.kevinsminigames.options
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.network.chat.Component
 import net.minecraft.server.dialog.input.TextInput
+import java.lang.reflect.Modifier
 
-internal data class FlatOption(val key: String, val option: Option<*>)
+fun interface OptionsVisitor {
+    fun visitGroup(group: OptionsGroup, path: String) {}
+    fun visitOption(option: Option<*>, path: String)
+}
 
 open class OptionsGroup(val label: Component? = null) : OptionsNode {
     internal val children = mutableListOf<OptionsNode>()
@@ -50,30 +54,38 @@ open class OptionsGroup(val label: Component? = null) : OptionsNode {
         labelVisible: Boolean = true,
     ) = add(ChoiceOption(label, initial, choices, width, labelVisible))
 
-    fun group(label: Component? = null, build: OptionsGroup.() -> Unit) = add(OptionsGroup(label).apply(build))
-
-    internal fun flatten(): List<FlatOption> {
-        val result = mutableListOf<FlatOption>()
-
-        fun visit(node: OptionsNode) {
-            when (node) {
-                is Option<*> -> result += FlatOption("option_${result.size}", node)
-                is OptionsGroup -> node.children.forEach(::visit)
+    fun accept(path: String = "", visitor: OptionsVisitor) {
+        visitor.visitGroup(this, path)
+        val names = childNames()
+        children.forEach { child ->
+            val name = names[child] ?: error("Options in ${this::class.simpleName} must be stored in fields")
+            val childPath = if (path.isEmpty()) name else "${path}_$name"
+            when (child) {
+                is Option<*> -> visitor.visitOption(child, childPath)
+                is OptionsGroup -> child.accept(childPath, visitor)
             }
         }
+    }
 
-        children.forEach(::visit)
-        return result
+    private fun childNames(): Map<OptionsNode, String> {
+        val names = HashMap<OptionsNode, String>()
+        var type: Class<*>? = javaClass
+        while (type != null && type != OptionsGroup::class.java) {
+            type.declaredFields.filter { !it.isSynthetic && !Modifier.isStatic(it.modifiers) }.forEach { field ->
+                field.trySetAccessible()
+                val value = field.get(this)
+                if (value is OptionsNode && value in children) {
+                    names.putIfAbsent(value, field.name)
+                }
+            }
+            type = type.superclass
+        }
+        return names
     }
 
     fun applyTag(tag: CompoundTag): Boolean {
         var success = true
-        flatten().forEach { flat ->
-            val valueTag = tag.get(flat.key) ?: return@forEach
-            if (!flat.option.applyTag(valueTag)) {
-                success = false
-            }
-        }
+        accept { option, path -> tag.get(path)?.let { if (!option.applyTag(it)) success = false } }
         return success
     }
 }
