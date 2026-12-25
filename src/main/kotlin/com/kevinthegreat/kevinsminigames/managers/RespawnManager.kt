@@ -1,0 +1,43 @@
+package com.kevinthegreat.kevinsminigames.managers
+
+import com.kevinthegreat.kevinsminigames.games.Minigame
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.level.GameType
+
+class RespawnManager(private val minigame: Minigame<*>, private val playerManager: PlayerManager, ) {
+    private val respawnTimers = mutableMapOf<ServerPlayer, Int>()
+
+    internal fun onRespawn(oldPlayer: ServerPlayer, newPlayer: ServerPlayer, alive: Boolean) {
+        if (!playerManager.players.remove(oldPlayer)) return
+        playerManager.players.add(newPlayer)
+        respawnTimers.remove(oldPlayer)
+
+        if (!minigame.started) return
+        if (!alive && minigame.type.respawnDelay > 0) {
+            newPlayer.setGameMode(GameType.SPECTATOR)
+            respawnTimers[newPlayer] = minigame.type.respawnDelay
+        } else {
+            playerManager.configurePlayerOnSpawn(newPlayer)
+        }
+    }
+
+    internal fun tick() {
+        respawnTimers.keys.toList().forEach { player ->
+            val remaining = (respawnTimers[player] ?: return@forEach) - 1
+            if (remaining > 0) {
+                respawnTimers[player] = remaining
+            } else {
+                respawnTimers.remove(player)
+                if (player in playerManager.players) playerManager.configurePlayerOnSpawn(player)
+            }
+        }
+    }
+
+    internal fun removePlayer(player: ServerPlayer) {
+        respawnTimers.remove(player)
+    }
+
+    internal fun clear() {
+        respawnTimers.clear()
+    }
+}
