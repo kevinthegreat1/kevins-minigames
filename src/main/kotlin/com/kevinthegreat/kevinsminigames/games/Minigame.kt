@@ -1,6 +1,7 @@
 package com.kevinthegreat.kevinsminigames.games
 
 import com.kevinthegreat.kevinsminigames.MinigameType
+import com.kevinthegreat.kevinsminigames.managers.EliminationManager
 import com.kevinthegreat.kevinsminigames.managers.PlayerManager
 import com.kevinthegreat.kevinsminigames.managers.RespawnManager
 import com.kevinthegreat.kevinsminigames.managers.ScoreboardManager
@@ -23,7 +24,8 @@ abstract class Minigame<out T : MinigameType>(val type: T, val server: Minecraft
 
     protected val scoreboardManager = ScoreboardManager(this)
     protected val playerManager = PlayerManager(this, scoreboardManager)
-    protected val respawnManager = RespawnManager(this, playerManager)
+    protected val eliminationManager = EliminationManager(this, playerManager)
+    protected val respawnManager = RespawnManager(this, playerManager, eliminationManager)
 
     open val teams: Map<PlayerTeam, TeamOptions> = emptyMap()
     open val defaultTeamOptions = TeamOptions()
@@ -50,9 +52,12 @@ abstract class Minigame<out T : MinigameType>(val type: T, val server: Minecraft
 
     internal fun hasPlayer(player: ServerPlayer) = playerManager.hasPlayer(player)
 
+    internal fun isEliminated(player: ServerPlayer) = eliminationManager.isEliminated(player)
+
     internal fun removePlayer(player: ServerPlayer): Boolean {
         if (!playerManager.removePlayer(player)) return false
         respawnManager.removePlayer(player)
+        eliminationManager.checkEnd()
         return true
     }
 
@@ -122,6 +127,7 @@ abstract class Minigame<out T : MinigameType>(val type: T, val server: Minecraft
     private fun cleanUp() {
         scoreboardManager.cleanUp()
         playerManager.cleanUp()
+        eliminationManager.clear()
         respawnManager.clear()
     }
 }

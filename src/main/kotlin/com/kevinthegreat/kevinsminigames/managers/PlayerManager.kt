@@ -17,8 +17,12 @@ class PlayerManager(private val minigame: Minigame<*>, private val scoreboardMan
     internal fun addPlayer(player: ServerPlayer): Boolean {
         if (!players.add(player)) return false
 
-        if (minigame.started) configurePlayer(player)
-        else configureLobby(player)
+        if (minigame.started) {
+            if (minigame.isEliminated(player)) player.setGameMode(GameType.SPECTATOR)
+            else configurePlayer(player)
+        } else {
+            configureLobby(player)
+        }
 
         return true
     }

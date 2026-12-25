@@ -4,7 +4,11 @@ import com.kevinthegreat.kevinsminigames.games.Minigame
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.level.GameType
 
-class RespawnManager(private val minigame: Minigame<*>, private val playerManager: PlayerManager, ) {
+class RespawnManager(
+    private val minigame: Minigame<*>,
+    private val playerManager: PlayerManager,
+    private val eliminationManager: EliminationManager,
+) {
     private val respawnTimers = mutableMapOf<ServerPlayer, Int>()
 
     internal fun onRespawn(oldPlayer: ServerPlayer, newPlayer: ServerPlayer, alive: Boolean) {
@@ -13,12 +17,15 @@ class RespawnManager(private val minigame: Minigame<*>, private val playerManage
         respawnTimers.remove(oldPlayer)
 
         if (!minigame.started) return
-        if (!alive && minigame.type.respawnDelay > 0) {
-            newPlayer.setGameMode(GameType.SPECTATOR)
-            respawnTimers[newPlayer] = minigame.type.respawnDelay
-        } else {
-            playerManager.configurePlayerOnSpawn(newPlayer)
+        if (!alive) {
+            if (eliminationManager.onRespawn(newPlayer)) return
+            if (minigame.type.respawnDelay > 0) {
+                newPlayer.setGameMode(GameType.SPECTATOR)
+                respawnTimers[newPlayer] = minigame.type.respawnDelay
+                return
+            }
         }
+        playerManager.configurePlayerOnSpawn(newPlayer)
     }
 
     internal fun tick() {
