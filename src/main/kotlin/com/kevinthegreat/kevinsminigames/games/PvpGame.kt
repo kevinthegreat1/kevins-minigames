@@ -15,7 +15,7 @@ import net.minecraft.world.item.Items
 import net.minecraft.world.scores.DisplaySlot
 import net.minecraft.world.scores.criteria.ObjectiveCriteria
 
-class PvpGame(server: MinecraftServer) : TimedGame<PvpGame.Companion>(Companion, server) {
+class PvpGame(server: MinecraftServer) : GameWithOptions<PvpGame.Companion>(Companion, server) {
     override val defaultTeamOptions = TeamOptions(
         persistentItems = mapOf(
             0 to ItemStackTemplate(Items.IRON_SWORD),
@@ -34,12 +34,12 @@ class PvpGame(server: MinecraftServer) : TimedGame<PvpGame.Companion>(Companion,
         ) to ObjectiveOptions(DisplaySlot.SIDEBAR, showTop = 3)
     )
 
-    companion object : MinigameType(), MinigameOptions<PvpOptions>, TimeLimitProvider {
+    companion object : MinigameType(), MinigameOptions<PvpOptions> {
         override val id = KevinsMinigames.id("pvp")
         override val name = "PvP"
         override val minPlayers = 2
         override val options = PvpOptions()
-        override val timeLimit = options.timeLimit
+        override val timeLimit get() = options.timeLimit.value
 
         override fun create(server: MinecraftServer) = PvpGame(server)
     }

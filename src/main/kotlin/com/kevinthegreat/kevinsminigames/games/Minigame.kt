@@ -97,7 +97,7 @@ abstract class Minigame<out T : MinigameType>(val type: T, val server: Minecraft
         respawnManager.tick()
         tick()
 
-        // Check endTick again as it might be set by tick()
+        if (type.timeLimit in 0..tick) requestEnd()
         return endTick in 0..tick
     }
 
