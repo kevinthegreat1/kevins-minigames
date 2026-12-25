@@ -23,7 +23,9 @@ abstract class Minigame<out T : MinigameType>(val type: T, val server: Minecraft
     val level = server.getLevel(type.dimension) ?: throw IllegalStateException("Level ${type.dimension} not found")
     protected val players = mutableSetOf<ServerPlayer>()
     open val teams: Map<PlayerTeam, TeamOptions> = emptyMap()
+    open val defaultTeamOptions = TeamOptions()
     open val objectives: Map<Objective, ObjectiveOptions> = emptyMap()
+
     private var started = false
     protected var tick = -1
     protected var shouldEnd = false
@@ -33,6 +35,8 @@ abstract class Minigame<out T : MinigameType>(val type: T, val server: Minecraft
             .also { it.setPlayerPrefix(Component.literal("[${type.name}] ")) }
             .also { it.color = Optional.of(color) }
             .also { it.setPlayerSuffix(Component.literal(" [$name]")) }
+
+    protected fun getTeamOptions(team: PlayerTeam?) = teams[team] ?: defaultTeamOptions
 
     protected fun addObjective(
         name: String,
@@ -71,6 +75,12 @@ abstract class Minigame<out T : MinigameType>(val type: T, val server: Minecraft
         return true
     }
 
+    internal fun joinTeam(player: ServerPlayer, team: PlayerTeam) {
+        server.scoreboard.addPlayerToTeam(player.scoreboardName, team)
+
+        if (started) configurePlayer(player)
+    }
+
     internal fun start(): MinigameStartResult {
         if (started) {
             return MinigameStartResult.ALREADY_STARTED
@@ -102,16 +112,32 @@ abstract class Minigame<out T : MinigameType>(val type: T, val server: Minecraft
     private fun configurePlayer(player: ServerPlayer) {
         objectives.keys.forEach { server.scoreboard.getOrCreatePlayerScore(player, it, true).set(0) }
 
+        val teamData = getTeamOptions(player.team)
+        val spawnPos = teamData.spawnPos ?: level.respawnData.pos()
+        val yaw = teamData.spawnYaw ?: level.respawnData.yaw
+        val pitch = teamData.spawnPitch ?: level.respawnData.pitch
+        player.setRespawnPosition(ServerPlayer.RespawnConfig(LevelData.RespawnData(GlobalPos(level.dimension(), spawnPos), yaw, pitch), true), false)
+        player.teleportTo(level, spawnPos.x.toDouble(), spawnPos.y.toDouble(), spawnPos.z.toDouble(), emptySet(), yaw, pitch, true)
+
+        configurePlayerOnSpawn(player, teamData)
+    }
+
+    internal fun onRespawn(oldPlayer: ServerPlayer, newPlayer: ServerPlayer) {
+        if (!players.remove(oldPlayer)) return
+        players.add(newPlayer)
+
+        if (started) {
+            configurePlayerOnSpawn(newPlayer, getTeamOptions(newPlayer.team))
+        }
+    }
+
+    private fun configurePlayerOnSpawn(player: ServerPlayer, teamData: TeamOptions) {
         clearInventory(player)
+        teamData.persistentItems.forEach { (slot, stack) -> player.inventory.setItem(slot, stack.create()) }
+        onInventoryChanged(player)
+
         player.removeAllEffects()
         player.setGameMode(type.gameMode)
-
-        val teamData = teams[player.team]
-        val spawnPos = teamData?.spawnPos ?: level.respawnData.pos()
-        val yaw = teamData?.spawnYaw ?: level.respawnData.yaw
-        val pitch = teamData?.spawnPitch ?: level.respawnData.pitch
-        player.setRespawnPosition(ServerPlayer.RespawnConfig(LevelData.RespawnData(GlobalPos(level.dimension(), spawnPos), yaw, pitch), false), false)
-        player.teleportTo(level, spawnPos.x.toDouble(), spawnPos.y.toDouble(), spawnPos.z.toDouble(), emptySet(), yaw, pitch, true)
     }
 
     protected open fun onStart() {

@@ -9,6 +9,9 @@ import java.util.function.Function
 
 fun clearInventory(player: ServerPlayer) {
     player.inventory.clearOrCountMatchingItems({ true }, false, -1, player.inventoryMenu.getCraftSlots())
+}
+
+fun onInventoryChanged(player: ServerPlayer) {
     player.containerMenu.broadcastChanges()
     player.inventoryMenu.slotsChanged(player.inventory)
 }

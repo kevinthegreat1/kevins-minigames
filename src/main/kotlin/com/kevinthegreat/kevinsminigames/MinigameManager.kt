@@ -27,9 +27,13 @@ class MinigameManager(val server: MinecraftServer) {
     fun joinTeam(minigame: Minigame<*>, player: ServerPlayer, team: PlayerTeam): Boolean {
         if (!minigame.teams.containsKey(team)) return false
 
-        server.scoreboard.addPlayerToTeam(player.scoreboardName, team)
+        minigame.joinTeam(player, team)
 
         return true
+    }
+
+    fun onRespawn(oldPlayer: ServerPlayer, newPlayer: ServerPlayer) {
+        getMinigameOf(oldPlayer)?.onRespawn(oldPlayer, newPlayer)
     }
 
     fun start(minigame: MinigameType) = getMinigameOrCreate(minigame).start()

@@ -46,7 +46,7 @@ abstract class GameWithOptions<out T>(type: T, server: MinecraftServer) : Miniga
         val groups = group.children.filterIsInstance<OptionsGroup>()
         val groupButtons = groups.map { createGroupButton(it, title) }.toMutableList()
         if (groupButtons.size % 2 != 0) {
-            groupButtons += ActionButton(CommonButtonData(Component.empty(), 0), Optional.empty())
+            groupButtons += ActionButton(CommonButtonData(Component.empty(), 1), Optional.empty())
         }
 
         groupButtons += createCancelButton()

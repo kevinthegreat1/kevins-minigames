@@ -3,6 +3,7 @@ package com.kevinthegreat.kevinsminigames
 import com.kevinthegreat.kevinsminigames.games.PvpGame
 import com.kevinthegreat.kevinsminigames.games.TestGame
 import net.fabricmc.api.ModInitializer
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
@@ -39,6 +40,9 @@ object KevinsMinigames : ModInitializer {
 		ServerTickEvents.END_LEVEL_TICK.register { minigameManagers[it.server]?.tick(it) }
 		ServerPlayConnectionEvents.DISCONNECT.register { listener, server ->
 			minigameManagers[server]?.removePlayer(listener.player)
+		}
+		ServerPlayerEvents.AFTER_RESPAWN.register { oldPlayer, newPlayer, _ ->
+			minigameManagers[newPlayer.level().server]?.onRespawn(oldPlayer, newPlayer)
 		}
 	}
 }
