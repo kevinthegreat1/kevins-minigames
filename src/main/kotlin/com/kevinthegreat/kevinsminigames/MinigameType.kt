@@ -13,6 +13,8 @@ abstract class MinigameType {
     open val assignUnassignedPlayers = true
     open val dimension = Level.OVERWORLD
     open val gameMode = GameType.DEFAULT_MODE
+    open val respawnDelay = 5 * 20
+    open val endDelay = 10 * 20
 
     abstract fun create(server: MinecraftServer): Minigame<*>
 }

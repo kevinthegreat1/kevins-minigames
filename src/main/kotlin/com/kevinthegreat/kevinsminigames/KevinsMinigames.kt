@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
 import net.minecraft.resources.Identifier
 import net.minecraft.server.MinecraftServer
+import net.minecraft.world.level.gamerules.GameRules
 import org.slf4j.LoggerFactory
 
 object KevinsMinigames : ModInitializer {
@@ -28,6 +29,8 @@ object KevinsMinigames : ModInitializer {
 
 	override fun onInitialize() {
 		ServerLifecycleEvents.SERVER_STARTED.register { server ->
+			server.gameRules.set(GameRules.KEEP_INVENTORY, false, server)
+			server.gameRules.set(GameRules.IMMEDIATE_RESPAWN, true, server)
 			minigameManagers[server] = MinigameManager(server)
 		}
 		ServerLifecycleEvents.SERVER_STOPPING.register { server ->
@@ -41,8 +44,8 @@ object KevinsMinigames : ModInitializer {
 		ServerPlayConnectionEvents.DISCONNECT.register { listener, server ->
 			minigameManagers[server]?.removePlayer(listener.player)
 		}
-		ServerPlayerEvents.AFTER_RESPAWN.register { oldPlayer, newPlayer, _ ->
-			minigameManagers[newPlayer.level().server]?.onRespawn(oldPlayer, newPlayer)
+		ServerPlayerEvents.AFTER_RESPAWN.register { oldPlayer, newPlayer, alive ->
+			minigameManagers[newPlayer.level().server]?.onRespawn(oldPlayer, newPlayer, alive)
 		}
 	}
 }

@@ -10,7 +10,7 @@ abstract class TimedGame<out T>(type: T, server: MinecraftServer) : GameWithOpti
     override fun tick() {
         super.tick()
 
-        if (tick >= type.timeLimit.value) shouldEnd = true
+        if (tick >= type.timeLimit.value) requestEnd()
     }
 
     interface TimeLimitProvider {

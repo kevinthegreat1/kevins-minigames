@@ -32,23 +32,24 @@ class MinigameManager(val server: MinecraftServer) {
         return true
     }
 
-    fun onRespawn(oldPlayer: ServerPlayer, newPlayer: ServerPlayer) {
-        getMinigameOf(oldPlayer)?.onRespawn(oldPlayer, newPlayer)
+    fun onRespawn(oldPlayer: ServerPlayer, newPlayer: ServerPlayer, alive: Boolean) {
+        getMinigameOf(oldPlayer)?.onRespawn(oldPlayer, newPlayer, alive)
     }
 
     fun start(minigame: MinigameType) = getMinigameOrCreate(minigame).start()
         .also { KevinsMinigames.info("Attempted to start minigame '${minigame.name}' with result '$it'.") }
 
     internal fun tick(level: ServerLevel) = games.values.filter { it.level == level }
-        .filter { it.tickInternal() }
-        .forEach { end(it) }
+        .filter(Minigame<*>::tickInternal)
+        .forEach(::restart)
 
     fun end(minigame: MinigameType, force: Boolean = false) = end(getMinigame(minigame), force)
 
     fun end(minigame: Minigame<*>?, force: Boolean = false): MinigameEndResult {
-        val endResult = minigame?.end(force) ?: return MinigameEndResult.NOT_STARTED
+        val endResult = minigame?.requestEnd(force) ?: return MinigameEndResult.NOT_STARTED
 
-        if (endResult == MinigameEndResult.SUCCESS) {
+        if (endResult == MinigameEndResult.SUCCESS && force) {
+            minigame.finishEnding()
             games.remove(minigame.type)
         }
 
@@ -58,5 +59,14 @@ class MinigameManager(val server: MinecraftServer) {
 
     fun endAll(force: Boolean = false) {
         games.values.toList().forEach { end(it, force) }
+    }
+
+    private fun restart(minigame: Minigame<*>) {
+        val type = minigame.type
+        val players = minigame.finishEnding()
+        games.remove(type)
+
+        val newGame = getMinigameOrCreate(type)
+        players.filterNot { it.isRemoved }.forEach(newGame::addPlayer)
     }
 }

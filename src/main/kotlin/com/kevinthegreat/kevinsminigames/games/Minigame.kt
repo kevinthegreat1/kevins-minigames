@@ -11,6 +11,7 @@ import net.minecraft.network.chat.numbers.StyledFormat
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.level.GameType
 import net.minecraft.world.level.storage.LevelData
 import net.minecraft.world.scores.Objective
 import net.minecraft.world.scores.PlayerTeam
@@ -28,7 +29,9 @@ abstract class Minigame<out T : MinigameType>(val type: T, val server: Minecraft
 
     private var started = false
     protected var tick = -1
-    protected var shouldEnd = false
+    private var endTick = -1
+
+    private val respawnTimers = mutableMapOf<ServerPlayer, Int>()
 
     protected fun addTeam(name: String, color: TeamColor) =
         server.scoreboard.addPlayerTeam("${type.id.namespace}_${type.id.path}_$name")
@@ -58,6 +61,7 @@ abstract class Minigame<out T : MinigameType>(val type: T, val server: Minecraft
         if (!players.add(player)) return false
 
         if (started) configurePlayer(player)
+        else configureLobby(player)
 
         return true
     }
@@ -71,6 +75,8 @@ abstract class Minigame<out T : MinigameType>(val type: T, val server: Minecraft
             server.scoreboard.removePlayerFromTeam(player.scoreboardName)
         }
         objectives.keys.forEach { server.scoreboard.resetSinglePlayerScore(player, it) }
+        respawnTimers.remove(player)
+        if (player.isSpectator) player.setGameMode(type.gameMode)
 
         return true
     }
@@ -82,7 +88,7 @@ abstract class Minigame<out T : MinigameType>(val type: T, val server: Minecraft
     }
 
     internal fun start(): MinigameStartResult {
-        if (started) {
+        if (started || endTick >= 0) {
             return MinigameStartResult.ALREADY_STARTED
         }
 
@@ -109,35 +115,48 @@ abstract class Minigame<out T : MinigameType>(val type: T, val server: Minecraft
         return MinigameStartResult.SUCCESS
     }
 
+    private fun configureLobby(player: ServerPlayer) {
+        teleportToSpawn(player, defaultTeamOptions)
+        player.setGameMode(GameType.ADVENTURE)
+    }
+
     private fun configurePlayer(player: ServerPlayer) {
         objectives.keys.forEach { server.scoreboard.getOrCreatePlayerScore(player, it, true).set(0) }
 
-        val teamData = getTeamOptions(player.team)
-        val spawnPos = teamData.spawnPos ?: level.respawnData.pos()
-        val yaw = teamData.spawnYaw ?: level.respawnData.yaw
-        val pitch = teamData.spawnPitch ?: level.respawnData.pitch
-        player.setRespawnPosition(ServerPlayer.RespawnConfig(LevelData.RespawnData(GlobalPos(level.dimension(), spawnPos), yaw, pitch), true), false)
-        player.teleportTo(level, spawnPos.x.toDouble(), spawnPos.y.toDouble(), spawnPos.z.toDouble(), emptySet(), yaw, pitch, true)
-
-        configurePlayerOnSpawn(player, teamData)
+        configurePlayerOnSpawn(player)
     }
 
-    internal fun onRespawn(oldPlayer: ServerPlayer, newPlayer: ServerPlayer) {
+    internal fun onRespawn(oldPlayer: ServerPlayer, newPlayer: ServerPlayer, alive: Boolean) {
         if (!players.remove(oldPlayer)) return
         players.add(newPlayer)
+        respawnTimers.remove(oldPlayer)
 
-        if (started) {
-            configurePlayerOnSpawn(newPlayer, getTeamOptions(newPlayer.team))
+        if (!started) return
+        if (!alive && type.respawnDelay > 0) {
+            newPlayer.setGameMode(GameType.SPECTATOR)
+            respawnTimers[newPlayer] = type.respawnDelay
+        } else {
+            configurePlayerOnSpawn(newPlayer)
         }
     }
 
-    private fun configurePlayerOnSpawn(player: ServerPlayer, teamData: TeamOptions) {
+    private fun configurePlayerOnSpawn(player: ServerPlayer, teamData: TeamOptions = getTeamOptions(player.team)) {
         clearInventory(player)
         teamData.persistentItems.forEach { (slot, stack) -> player.inventory.setItem(slot, stack.create()) }
         onInventoryChanged(player)
 
         player.removeAllEffects()
         player.setGameMode(type.gameMode)
+        player.health = player.maxHealth
+        teleportToSpawn(player, teamData)
+    }
+
+    private fun teleportToSpawn(player: ServerPlayer, teamData: TeamOptions) {
+        val spawnPos = teamData.spawnPos ?: level.respawnData.pos()
+        val yaw = teamData.spawnYaw ?: level.respawnData.yaw
+        val pitch = teamData.spawnPitch ?: level.respawnData.pitch
+        player.setRespawnPosition(ServerPlayer.RespawnConfig(LevelData.RespawnData(GlobalPos(level.dimension(), spawnPos), yaw, pitch), true), false)
+        player.teleportTo(level, spawnPos.x.toDouble(), spawnPos.y.toDouble(), spawnPos.z.toDouble(), emptySet(), yaw, pitch, true)
     }
 
     protected open fun onStart() {
@@ -145,22 +164,42 @@ abstract class Minigame<out T : MinigameType>(val type: T, val server: Minecraft
     }
 
     internal fun tickInternal(): Boolean {
-        if (!started) return shouldEnd
+        if (!started && endTick < 0) return false
+
         tick++
+        if (endTick >= 0) return tick >= endTick
+
+        tickRespawns()
         tick()
-        return shouldEnd
+
+        // Check endTick again as it might be set by tick()
+        return endTick in 0..tick
+    }
+
+    private fun tickRespawns() {
+        respawnTimers.keys.toList().forEach { player ->
+            val remaining = (respawnTimers[player] ?: return@forEach) - 1
+            if (remaining > 0) {
+                respawnTimers[player] = remaining
+            } else {
+                respawnTimers.remove(player)
+                if (player in players) configurePlayerOnSpawn(player)
+            }
+        }
     }
 
     protected open fun tick() {}
 
-    internal fun end(force: Boolean = false): MinigameEndResult {
-        if (!force && !started) {
-            return MinigameEndResult.NOT_STARTED
-        }
+    internal fun requestEnd(force: Boolean = false): MinigameEndResult {
+        if (!started && !force) return MinigameEndResult.NOT_STARTED
+
         started = false
+        endTick = tick + type.endDelay
+
+        respawnTimers.clear()
+        players.forEach { it.setGameMode(GameType.SPECTATOR) }
 
         onEnd()
-        cleanUp()
 
         return MinigameEndResult.SUCCESS
     }
@@ -187,9 +226,13 @@ abstract class Minigame<out T : MinigameType>(val type: T, val server: Minecraft
         }
     }
 
+    internal fun finishEnding() = players.toList().also { cleanUp() }
+
     private fun cleanUp() {
         teams.keys.forEach(server.scoreboard::removePlayerTeam)
         objectives.keys.forEach(server.scoreboard::removeObjective)
+        players.forEach { if (it.isSpectator) it.setGameMode(type.gameMode) }
         players.clear()
+        respawnTimers.clear()
     }
 }
