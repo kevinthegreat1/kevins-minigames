@@ -2,6 +2,7 @@ package com.kevinthegreat.kevinsminigames.games
 
 import com.kevinthegreat.kevinsminigames.MinigameType
 import com.kevinthegreat.kevinsminigames.managers.EliminationManager
+import com.kevinthegreat.kevinsminigames.managers.MapManager
 import com.kevinthegreat.kevinsminigames.managers.PlayerManager
 import com.kevinthegreat.kevinsminigames.managers.RespawnManager
 import com.kevinthegreat.kevinsminigames.managers.ScoreboardManager
@@ -22,6 +23,7 @@ import net.minecraft.world.scores.criteria.ObjectiveCriteria
 abstract class Minigame<out T : MinigameType>(val type: T, val server: MinecraftServer) {
     val level = server.getLevel(type.dimension) ?: throw IllegalStateException("Level ${type.dimension} not found")
 
+    protected val mapManager = MapManager(this)
     protected val scoreboardManager = ScoreboardManager(this)
     protected val playerManager = PlayerManager(this, scoreboardManager)
     protected val eliminationManager = EliminationManager(this, playerManager)
@@ -48,7 +50,10 @@ abstract class Minigame<out T : MinigameType>(val type: T, val server: Minecraft
         numberFormat: NumberFormat? = null,
     ) = scoreboardManager.addObjective(name, criteria, displayName, renderType, displayAutoUpdate, numberFormat)
 
-    internal fun addPlayer(player: ServerPlayer) = playerManager.addPlayer(player)
+    internal fun addPlayer(player: ServerPlayer): Boolean {
+        if (!started) mapManager.prepare()
+        return playerManager.addPlayer(player)
+    }
 
     internal fun hasPlayer(player: ServerPlayer) = playerManager.hasPlayer(player)
 
@@ -72,6 +77,7 @@ abstract class Minigame<out T : MinigameType>(val type: T, val server: Minecraft
             return MinigameStartResult.NOT_ENOUGH_PLAYERS
         }
 
+        mapManager.reset()
         started = true
         playerManager.assignTeams()
         playerManager.players.forEach(playerManager::configurePlayer)
