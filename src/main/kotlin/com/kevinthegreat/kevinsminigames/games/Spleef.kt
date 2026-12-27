@@ -2,6 +2,7 @@ package com.kevinthegreat.kevinsminigames.games
 
 import com.kevinthegreat.kevinsminigames.KevinsMinigames
 import com.kevinthegreat.kevinsminigames.MinigameType
+import com.kevinthegreat.kevinsminigames.options.SpawnOptions
 import com.kevinthegreat.kevinsminigames.options.TeamOptions
 import net.minecraft.core.BlockPos
 import net.minecraft.core.registries.Registries
@@ -16,7 +17,7 @@ class Spleef(server: MinecraftServer) : Minigame<Spleef.Companion>(Companion, se
     override val mapTemplate = id
 
     override val defaultTeamOptions = TeamOptions(
-        spawnPos = BlockPos(4, 1, 4),
+        spawn = SpawnOptions(BlockPos(4, 1, 4)),
         persistentItems = mapOf(0 to ItemStackTemplate(Items.IRON_SHOVEL)),
     )
 

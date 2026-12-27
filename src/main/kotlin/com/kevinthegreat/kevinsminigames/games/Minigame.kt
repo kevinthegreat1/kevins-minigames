@@ -51,7 +51,7 @@ abstract class Minigame<out T : MinigameType>(val type: T, val server: Minecraft
     ) = scoreboardManager.addObjective(name, criteria, displayName, renderType, displayAutoUpdate, numberFormat)
 
     internal fun addPlayer(player: ServerPlayer): Boolean {
-        if (!started) mapManager.prepare()
+        if (!started) mapManager.prepareLobby()
         return playerManager.addPlayer(player)
     }
 
@@ -77,7 +77,7 @@ abstract class Minigame<out T : MinigameType>(val type: T, val server: Minecraft
             return MinigameStartResult.NOT_ENOUGH_PLAYERS
         }
 
-        mapManager.reset()
+        mapManager.prepareMap()
         started = true
         playerManager.assignTeams()
         playerManager.players.forEach(playerManager::configurePlayer)

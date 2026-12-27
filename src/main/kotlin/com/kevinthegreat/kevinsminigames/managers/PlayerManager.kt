@@ -1,15 +1,19 @@
 package com.kevinthegreat.kevinsminigames.managers
 
+import com.kevinthegreat.kevinsminigames.games.GameWithLobby
 import com.kevinthegreat.kevinsminigames.games.Minigame
+import com.kevinthegreat.kevinsminigames.options.SpawnOptions
 import com.kevinthegreat.kevinsminigames.options.TeamOptions
 import com.kevinthegreat.kevinsminigames.utils.clearInventory
 import com.kevinthegreat.kevinsminigames.utils.onInventoryChanged
+import net.minecraft.core.BlockPos
 import net.minecraft.core.GlobalPos
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.level.GameType
 import net.minecraft.world.level.storage.LevelData
 import net.minecraft.world.scores.PlayerTeam
+import java.util.function.UnaryOperator
 
 class PlayerManager(private val minigame: Minigame<*>, private val scoreboardManager: ScoreboardManager) {
     internal val players = mutableSetOf<ServerPlayer>()
@@ -63,7 +67,11 @@ class PlayerManager(private val minigame: Minigame<*>, private val scoreboardMan
     }
 
     private fun configureLobby(player: ServerPlayer) {
-        teleportToSpawn(player, minigame.defaultTeamOptions)
+        if (minigame is GameWithLobby) {
+            teleportToSpawn(player, minigame.lobbySpawn) { minigame.lobbyOrigin.offset(it) }
+        } else {
+            teleportToSpawn(player, minigame.defaultTeamOptions.spawn)
+        }
         player.setGameMode(GameType.ADVENTURE)
     }
 
@@ -72,21 +80,21 @@ class PlayerManager(private val minigame: Minigame<*>, private val scoreboardMan
         configurePlayerOnSpawn(player)
     }
 
-    internal fun configurePlayerOnSpawn(player: ServerPlayer, teamData: TeamOptions = getTeamOptions(player.team)) {
+    internal fun configurePlayerOnSpawn(player: ServerPlayer, team: TeamOptions = getTeamOptions(player.team)) {
         clearInventory(player)
-        teamData.persistentItems.forEach { (slot, stack) -> player.inventory.setItem(slot, stack.create()) }
+        team.persistentItems.forEach { (slot, stack) -> player.inventory.setItem(slot, stack.create()) }
         onInventoryChanged(player)
 
         player.removeAllEffects()
         player.setGameMode(minigame.type.gameMode)
         player.health = player.maxHealth
-        teleportToSpawn(player, teamData)
+        teleportToSpawn(player, team.spawn)
     }
 
-    private fun teleportToSpawn(player: ServerPlayer, teamData: TeamOptions) {
-        val spawnPos = teamData.spawnPos ?: minigame.level.respawnData.pos()
-        val yaw = teamData.spawnYaw ?: minigame.level.respawnData.yaw
-        val pitch = teamData.spawnPitch ?: minigame.level.respawnData.pitch
+    private fun teleportToSpawn(player: ServerPlayer, spawn: SpawnOptions, transform: UnaryOperator<BlockPos> = UnaryOperator.identity()) {
+        val spawnPos = transform.apply(spawn.spawnPos ?: minigame.level.respawnData.pos())
+        val yaw = spawn.spawnYaw ?: minigame.level.respawnData.yaw
+        val pitch = spawn.spawnPitch ?: minigame.level.respawnData.pitch
         player.setRespawnPosition(ServerPlayer.RespawnConfig(LevelData.RespawnData(GlobalPos(minigame.level.dimension(), spawnPos), yaw, pitch), true), false)
         player.teleportTo(minigame.level, spawnPos.x.toDouble(), spawnPos.y.toDouble(), spawnPos.z.toDouble(), emptySet(), yaw, pitch, true)
     }

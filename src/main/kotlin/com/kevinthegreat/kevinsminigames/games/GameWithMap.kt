@@ -6,7 +6,7 @@ import net.minecraft.resources.Identifier
 import net.minecraft.world.level.block.Mirror
 import net.minecraft.world.level.block.Rotation
 
-interface GameWithMap {
+interface GameWithMap : GameWithLobby {
     val mapTemplate: Identifier
     val mapOrigin: BlockPos get() = BlockPos.ZERO
     val mapRotation: Rotation get() = Rotation.NONE
