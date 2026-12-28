@@ -16,17 +16,18 @@ fun onInventoryChanged(player: ServerPlayer) {
     player.inventoryMenu.slotsChanged(player.inventory)
 }
 
-fun sendTitle(players: Collection<ServerPlayer>, message: Component, factory: Function<Component, Packet<*>>) {
-    players.forEach {
-        it.connection.send(
-            factory.apply(
-                ComponentUtils.resolve(
-                    ResolutionContext.builder().withEntityOverride(it).build(),
-                    message
-                )
+fun sendTitle(players: Collection<ServerPlayer>, message: Component, factory: Function<Component, Packet<*>>) =
+    players.forEach { sendTitle(it, message, factory) }
+
+fun sendTitle(player: ServerPlayer, message: Component, factory: Function<Component, Packet<*>>) {
+    player.connection.send(
+        factory.apply(
+            ComponentUtils.resolve(
+                ResolutionContext.builder().withEntityOverride(player).build(),
+                message
             )
         )
-    }
+    )
 }
 
 fun sendMessage(players: Collection<ServerPlayer>, message: Component) {
