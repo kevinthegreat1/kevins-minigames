@@ -1,6 +1,5 @@
 package com.kevinthegreat.kevinsminigames.games
 
-import com.kevinthegreat.kevinsminigames.MinigameType
 import com.kevinthegreat.kevinsminigames.options.MinigameOptions
 import com.kevinthegreat.kevinsminigames.options.Option
 import com.kevinthegreat.kevinsminigames.options.OptionsGroup
@@ -18,8 +17,8 @@ import net.minecraft.server.dialog.action.StaticAction
 import net.minecraft.server.level.ServerPlayer
 import java.util.*
 
-abstract class GameWithOptions<out T>(type: T, server: MinecraftServer) : Minigame<T>(type, server)
-        where T : MinigameType, T : MinigameOptions<*> {
+abstract class GameWithOptions<out T : MinigameOptions<*>>(type: T, server: MinecraftServer) :
+    Minigame<T>(type, server) {
     private val optionKeys by lazy {
         IdentityHashMap<Option<*>, String>().also {
             type.options.accept { option, path -> it[option] = path }

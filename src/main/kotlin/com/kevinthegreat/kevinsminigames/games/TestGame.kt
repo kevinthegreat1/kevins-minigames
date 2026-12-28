@@ -12,7 +12,7 @@ class TestGame(server: MinecraftServer) : Minigame<TestGame.Companion>(Companion
         addTeam("blue", TeamColor.BLUE) to TeamOptions()
     )
 
-    companion object : MinigameType() {
+    companion object : MinigameType {
         override val id = KevinsMinigames.id("test")
         override val name = "Test"
         override fun create(server: MinecraftServer) = TestGame(server)

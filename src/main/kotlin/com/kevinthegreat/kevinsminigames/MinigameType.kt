@@ -6,18 +6,18 @@ import net.minecraft.server.MinecraftServer
 import net.minecraft.world.level.GameType
 import net.minecraft.world.level.Level
 
-abstract class MinigameType {
-    abstract val id: Identifier
-    abstract val name: String
+interface MinigameType {
+    val id: Identifier
+    val name: String
 
-    open val minPlayers = 1
-    open val assignUnassignedPlayers = true
-    open val dimension = Level.OVERWORLD
-    open val gameMode = GameType.DEFAULT_MODE
+    val minPlayers get() = 1
+    val assignUnassignedPlayers get() = true
+    val dimension get() = Level.OVERWORLD
+    val gameMode get() = GameType.DEFAULT_MODE
 
-    open val timeLimit = -1
-    open val respawnDelay = 5 * 20
-    open val endDelay = 10 * 20
+    val timeLimit get() = -1
+    val respawnDelay get() = 5 * 20
+    val endDelay get() = 10 * 20
 
-    abstract fun create(server: MinecraftServer): Minigame<*>
+    fun create(server: MinecraftServer): Minigame<*>
 }

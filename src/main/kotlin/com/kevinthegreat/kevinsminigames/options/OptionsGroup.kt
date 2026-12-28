@@ -5,11 +5,6 @@ import net.minecraft.network.chat.Component
 import net.minecraft.server.dialog.input.TextInput
 import java.lang.reflect.Modifier
 
-fun interface OptionsVisitor {
-    fun visitGroup(group: OptionsGroup, path: String) {}
-    fun visitOption(option: Option<*>, path: String)
-}
-
 open class OptionsGroup(val label: Component? = null) : OptionsNode {
     internal val children = mutableListOf<OptionsNode>()
 
@@ -59,6 +54,8 @@ open class OptionsGroup(val label: Component? = null) : OptionsNode {
         val names = childNames()
         children.forEach { child ->
             val name = names[child] ?: error("Options in ${this::class.simpleName} must be stored in fields")
+            check('_' !in name) { "Option field names cannot contain underscores: $name" }
+
             val childPath = if (path.isEmpty()) name else "${path}_$name"
             when (child) {
                 is Option<*> -> visitor.visitOption(child, childPath)

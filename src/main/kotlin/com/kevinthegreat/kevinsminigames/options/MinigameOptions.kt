@@ -1,5 +1,7 @@
 package com.kevinthegreat.kevinsminigames.options
 
-interface MinigameOptions<out O : OptionsGroup> {
+import com.kevinthegreat.kevinsminigames.MinigameType
+
+interface MinigameOptions<out O : OptionsGroup> : MinigameType {
     val options: O
 }

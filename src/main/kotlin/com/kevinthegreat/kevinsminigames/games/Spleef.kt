@@ -23,7 +23,7 @@ class Spleef(server: MinecraftServer) : Minigame<Spleef.Companion>(Companion, se
 
     override fun shouldEliminate(player: ServerPlayer) = true
 
-    companion object : MinigameType() {
+    companion object : MinigameType {
         override val id = KevinsMinigames.id("spleef")
         override val name = "Spleef"
         override val minPlayers = 2

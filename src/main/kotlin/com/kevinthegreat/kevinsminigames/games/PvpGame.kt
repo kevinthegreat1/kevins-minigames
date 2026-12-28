@@ -34,7 +34,7 @@ class PvpGame(server: MinecraftServer) : GameWithOptions<PvpGame.Companion>(Comp
         ) to ObjectiveOptions(DisplaySlot.SIDEBAR, showTop = 3)
     )
 
-    companion object : MinigameType(), MinigameOptions<PvpOptions> {
+    companion object : MinigameType, MinigameOptions<PvpOptions> {
         override val id = KevinsMinigames.id("pvp")
         override val name = "PvP"
         override val minPlayers = 2
