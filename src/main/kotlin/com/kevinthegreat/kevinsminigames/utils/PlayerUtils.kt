@@ -5,7 +5,6 @@ import net.minecraft.network.chat.ComponentUtils
 import net.minecraft.network.chat.ResolutionContext
 import net.minecraft.network.protocol.Packet
 import net.minecraft.server.level.ServerPlayer
-import java.util.function.Function
 
 fun clearInventory(player: ServerPlayer) {
     player.inventory.clearOrCountMatchingItems({ true }, false, -1, player.inventoryMenu.getCraftSlots())
@@ -16,12 +15,12 @@ fun onInventoryChanged(player: ServerPlayer) {
     player.inventoryMenu.slotsChanged(player.inventory)
 }
 
-fun sendTitle(players: Collection<ServerPlayer>, message: Component, factory: Function<Component, Packet<*>>) =
+fun sendTitle(players: Collection<ServerPlayer>, message: Component, factory: (Component) -> Packet<*>) =
     players.forEach { sendTitle(it, message, factory) }
 
-fun sendTitle(player: ServerPlayer, message: Component, factory: Function<Component, Packet<*>>) {
+fun sendTitle(player: ServerPlayer, message: Component, factory: (Component) -> Packet<*>) {
     player.connection.send(
-        factory.apply(
+        factory(
             ComponentUtils.resolve(
                 ResolutionContext.builder().withEntityOverride(player).build(),
                 message

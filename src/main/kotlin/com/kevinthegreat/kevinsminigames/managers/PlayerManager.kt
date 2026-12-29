@@ -13,7 +13,6 @@ import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.level.GameType
 import net.minecraft.world.level.storage.LevelData
 import net.minecraft.world.scores.PlayerTeam
-import java.util.function.UnaryOperator
 
 class PlayerManager(private val minigame: Minigame<*>, private val scoreboardManager: ScoreboardManager) {
     internal val players = mutableSetOf<ServerPlayer>()
@@ -91,8 +90,8 @@ class PlayerManager(private val minigame: Minigame<*>, private val scoreboardMan
         teleportToSpawn(player, team.spawn)
     }
 
-    private fun teleportToSpawn(player: ServerPlayer, spawn: SpawnOptions, transform: UnaryOperator<BlockPos> = UnaryOperator.identity()) {
-        val spawnPos = transform.apply(spawn.spawnPos ?: minigame.level.respawnData.pos())
+    private fun teleportToSpawn(player: ServerPlayer, spawn: SpawnOptions, transform: (BlockPos) -> BlockPos = { it }) {
+        val spawnPos = transform(spawn.spawnPos ?: minigame.level.respawnData.pos())
         val yaw = spawn.spawnYaw ?: minigame.level.respawnData.yaw
         val pitch = spawn.spawnPitch ?: minigame.level.respawnData.pitch
         player.setRespawnPosition(ServerPlayer.RespawnConfig(LevelData.RespawnData(GlobalPos(minigame.level.dimension(), spawnPos), yaw, pitch), true), false)

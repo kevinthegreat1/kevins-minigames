@@ -6,12 +6,15 @@ import com.kevinthegreat.kevinsminigames.managers.MapManager
 import com.kevinthegreat.kevinsminigames.managers.PlayerManager
 import com.kevinthegreat.kevinsminigames.managers.RespawnManager
 import com.kevinthegreat.kevinsminigames.managers.ScoreboardManager
+import com.kevinthegreat.kevinsminigames.managers.ShopManager
 import com.kevinthegreat.kevinsminigames.options.ObjectiveOptions
 import com.kevinthegreat.kevinsminigames.options.TeamOptions
+import com.kevinthegreat.kevinsminigames.shops.Shop
 import com.kevinthegreat.kevinsminigames.utils.*
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.numbers.NumberFormat
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket
+import net.minecraft.resources.Identifier
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.level.GameType
@@ -28,10 +31,12 @@ abstract class Minigame<out T : MinigameType>(val type: T, val server: Minecraft
     protected val playerManager = PlayerManager(this, scoreboardManager)
     protected val eliminationManager = EliminationManager(this, playerManager)
     protected val respawnManager = RespawnManager(this, playerManager, eliminationManager)
+    protected val shopManager = ShopManager(this)
 
     open val teams: Map<PlayerTeam, TeamOptions> = emptyMap()
     open val defaultTeamOptions = TeamOptions()
     open val objectives: Map<Objective, ObjectiveOptions> = emptyMap()
+    open val shops: Map<Identifier, Shop> = emptyMap()
 
     internal var started = false
     protected var tick = -1
