@@ -1,16 +1,18 @@
 package com.kevinthegreat.kevinsminigames
 
-import com.kevinthegreat.kevinsminigames.games.PvpGame
-import com.kevinthegreat.kevinsminigames.games.Spleef
-import com.kevinthegreat.kevinsminigames.games.TestGame
+import com.kevinthegreat.kevinsminigames.games.impl.PvpGame
+import com.kevinthegreat.kevinsminigames.games.impl.Spleef
+import com.kevinthegreat.kevinsminigames.games.impl.TestGame
 import com.kevinthegreat.kevinsminigames.options.MinigameOptions
 import net.fabricmc.api.ModInitializer
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
 import net.minecraft.resources.Identifier
 import net.minecraft.server.MinecraftServer
+import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.level.gamerules.GameRules
 import org.slf4j.LoggerFactory
 
@@ -55,6 +57,9 @@ object KevinsMinigames : ModInitializer {
 		ServerTickEvents.END_LEVEL_TICK.register { minigameManagers[it.server]?.tick(it) }
 		ServerPlayConnectionEvents.DISCONNECT.register { listener, server ->
 			minigameManagers[server]?.removePlayer(listener.player)
+		}
+		ServerLivingEntityEvents.AFTER_DEATH.register { entity, source ->
+			if (entity is ServerPlayer) minigameManagers[entity.level().server]?.onDeath(entity, source)
 		}
 		ServerPlayerEvents.AFTER_RESPAWN.register { oldPlayer, newPlayer, alive ->
 			minigameManagers[newPlayer.level().server]?.onRespawn(oldPlayer, newPlayer, alive)

@@ -17,6 +17,7 @@ import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket
 import net.minecraft.resources.Identifier
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.level.GameType
 import net.minecraft.world.scores.Objective
 import net.minecraft.world.scores.PlayerTeam
@@ -92,12 +93,19 @@ abstract class Minigame<out T : MinigameType>(val type: T, val server: Minecraft
         return MinigameStartResult.SUCCESS
     }
 
-    internal fun onRespawn(oldPlayer: ServerPlayer, newPlayer: ServerPlayer, alive: Boolean) =
-        respawnManager.onRespawn(oldPlayer, newPlayer, alive)
-
     protected open fun onStart() {
         sendTitle(playerManager.players, Component.literal("Starting ${type.name}"), ::ClientboundSetTitleTextPacket)
     }
+
+    internal fun onDeath(victim: ServerPlayer, source: DamageSource) {
+        if (!started || this !is PvpGame) return
+        val killer = (source.entity as? ServerPlayer ?: victim.killCredit as? ServerPlayer)
+            ?.takeIf { it != victim && hasPlayer(it) }
+        onDeath(victim, killer, source)
+    }
+
+    internal fun onRespawn(oldPlayer: ServerPlayer, newPlayer: ServerPlayer, alive: Boolean) =
+        respawnManager.onRespawn(oldPlayer, newPlayer, alive)
 
     internal fun tickInternal(): Boolean {
         if (!started && endTick < 0) return false

@@ -6,6 +6,7 @@ import com.kevinthegreat.kevinsminigames.utils.MinigameJoinResult
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.scores.PlayerTeam
 
 class MinigameManager(val server: MinecraftServer) {
@@ -32,9 +33,10 @@ class MinigameManager(val server: MinecraftServer) {
         return true
     }
 
-    fun onRespawn(oldPlayer: ServerPlayer, newPlayer: ServerPlayer, alive: Boolean) {
+    fun onDeath(victim: ServerPlayer, source: DamageSource) = getMinigameOf(victim)?.onDeath(victim, source)
+
+    fun onRespawn(oldPlayer: ServerPlayer, newPlayer: ServerPlayer, alive: Boolean) =
         getMinigameOf(oldPlayer)?.onRespawn(oldPlayer, newPlayer, alive)
-    }
 
     fun start(minigame: MinigameType) = getMinigameOrCreate(minigame).start()
         .also { KevinsMinigames.info("Attempted to start minigame '${minigame.name}' with result '$it'.") }
