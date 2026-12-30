@@ -4,15 +4,29 @@ import com.kevinthegreat.kevinsminigames.games.Minigame
 import com.kevinthegreat.kevinsminigames.shops.Currency
 import com.kevinthegreat.kevinsminigames.shops.ItemCurrency
 import com.kevinthegreat.kevinsminigames.shops.Shop
+import com.kevinthegreat.kevinsminigames.shops.ShopMenu
 import com.kevinthegreat.kevinsminigames.shops.ShopOffer
 import com.kevinthegreat.kevinsminigames.utils.ShopPurchaseResult
 import net.minecraft.resources.Identifier
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.SimpleMenuProvider
 
 class ShopManager(private val minigame: Minigame<*>) {
     fun getShop(id: Identifier) = minigame.shops[id]
 
     fun getOffer(shopId: Identifier, offerId: Identifier) = getShop(shopId)?.getOffer(offerId)
+
+    fun openShop(player: ServerPlayer, shopId: Identifier) =
+        getShop(shopId)?.let { openShop(player, it) } ?: false
+
+    fun openShop(player: ServerPlayer, shop: Shop): Boolean {
+        if (!minigame.hasPlayer(player)) return false
+        val provider = SimpleMenuProvider(
+            { containerId, _, _ -> ShopMenu(minigame, this, shop, player, containerId) },
+            shop.title,
+        )
+        return player.openMenu(provider).isPresent
+    }
 
     fun purchase(player: ServerPlayer, shopId: Identifier, offerId: Identifier): ShopPurchaseResult {
         val shop = getShop(shopId) ?: return ShopPurchaseResult.NOT_FOUND

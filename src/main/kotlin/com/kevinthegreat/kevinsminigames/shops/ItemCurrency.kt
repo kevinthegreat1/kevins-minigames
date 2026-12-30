@@ -12,6 +12,8 @@ class ItemCurrency(val item: ItemStackTemplate) : Currency {
         require(!it.isEmpty) { "Item currency template must create a valid item stack" }
     }
 
+    override val displayName get() = unitStack.hoverName
+
     private fun matches(stack: ItemStack) = ItemStack.isSameItemSameComponents(stack, unitStack)
 
     override fun balance(player: ServerPlayer): Int {
