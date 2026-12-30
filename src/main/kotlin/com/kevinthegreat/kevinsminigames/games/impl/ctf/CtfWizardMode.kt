@@ -3,7 +3,6 @@ package com.kevinthegreat.kevinsminigames.games.impl.ctf
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.effect.MobEffects
-import net.minecraft.world.item.ItemStack
 import kotlin.math.max
 import java.util.UUID
 
@@ -18,12 +17,8 @@ internal class CtfWizardMode(private val game: Ctf) {
         if (Ctf.options.wizardBattle.value) state.scrolls = CtfItems.randomScrolls()
     }
 
-    fun applyGear(player: ServerPlayer, state: CtfPlayerState) {
-        player.inventory.setItem(0, ItemStack.EMPTY)
-        player.inventory.setItem(1, ItemStack.EMPTY)
-        player.inventory.setItem(2, ItemStack.EMPTY)
-        player.inventory.setItem(3, ItemStack.EMPTY)
-        state.scrolls.take(3).forEachIndexed { index, id -> player.inventory.setItem(index, CtfItems.scrollStack(id)) }
+    fun giveScrolls(player: ServerPlayer, state: CtfPlayerState) {
+        state.scrolls.take(3).forEach { game.giveItem(player, CtfItems.scrollStack(it)) }
     }
 
     fun handleUse(player: ServerPlayer, itemId: String): InteractionResult {
@@ -34,8 +29,10 @@ internal class CtfWizardMode(private val game: Ctf) {
     }
 
     fun reroll(player: ServerPlayer) {
-        game.state(player).scrolls = CtfItems.randomScrolls()
-        game.applyGear(player)
+        player.inventory.clearOrCountMatchingItems({ CtfItems.isScroll(it) }, false, -1, player.inventoryMenu.getCraftSlots())
+        val state = game.state(player)
+        state.scrolls = CtfItems.randomScrolls()
+        giveScrolls(player, state)
     }
 
     fun removePlayer(player: ServerPlayer) {

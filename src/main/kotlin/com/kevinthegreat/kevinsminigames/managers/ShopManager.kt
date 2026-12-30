@@ -36,14 +36,15 @@ class ShopManager(private val minigame: Minigame) {
 
     fun purchase(player: ServerPlayer, shop: Shop, offer: ShopOffer): ShopPurchaseResult {
         if (!minigame.hasPlayer(player)) return ShopPurchaseResult.NOT_IN_GAME
-        if (offer.id !in shop.offers.map { it.id }) return ShopPurchaseResult.NOT_FOUND
+        if (shop.getOffer(offer.id) !== offer || !offer.visible(player)) return ShopPurchaseResult.NOT_FOUND
         if (!offer.canPurchase(player)) return ShopPurchaseResult.CANNOT_PURCHASE
 
-        if (!offer.currency.canAfford(player, offer.cost)) return offer.currency.result()
-        if (!offer.currency.withdraw(player, offer.cost)) return offer.currency.result()
+        val cost = offer.cost(player)
+        if (!offer.currency.canAfford(player, cost)) return offer.currency.result()
+        if (!offer.currency.withdraw(player, cost)) return offer.currency.result()
 
         if (!offer.onPurchase(player)) {
-            offer.currency.deposit(player, offer.cost)
+            offer.currency.deposit(player, cost)
             return ShopPurchaseResult.PURCHASE_FAILED
         }
 

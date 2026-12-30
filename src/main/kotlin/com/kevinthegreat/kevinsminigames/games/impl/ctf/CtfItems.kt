@@ -2,10 +2,12 @@ package com.kevinthegreat.kevinsminigames.games.impl.ctf
 
 import com.kevinthegreat.kevinsminigames.utils.onInventoryChanged
 import net.minecraft.ChatFormatting
+import net.minecraft.core.Direction
 import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.Registries
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.network.chat.Component
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
@@ -22,10 +24,13 @@ import net.minecraft.world.item.Items
 import net.minecraft.world.item.component.CustomData
 import net.minecraft.world.item.component.DyedItemColor
 import net.minecraft.world.item.component.ItemLore
+import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.item.enchantment.Enchantment
 import net.minecraft.world.item.enchantment.Enchantments
 import net.minecraft.world.item.enchantment.ItemEnchantments
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.phys.BlockHitResult
+import net.minecraft.world.phys.Vec3
 import kotlin.math.max
 
 internal data class CtfPlayerState(
@@ -42,8 +47,6 @@ internal data class CtfPlayerState(
 
 internal object CtfItems {
     private const val CUSTOM_ITEM_KEY = "ctf_item"
-    const val ITEM_WOOL = "wool"
-    const val ITEM_PLANKS = "planks"
     const val ITEM_FLAG = "flag"
     const val ITEM_SHEARS = "shears"
     const val ITEM_AXE = "axe"
@@ -66,6 +69,8 @@ internal object CtfItems {
     const val ITEM_SCROLL_MAGIC = "scroll_magic"
     const val ITEM_SCROLL_SHIELD = "scroll_shield"
     const val ITEM_SCROLL_BLINK = "scroll_blink"
+
+    private val meleeItems = setOf(Items.WOODEN_SWORD, Items.STONE_SWORD, Items.IRON_SWORD, Items.DIAMOND_SWORD, Items.NETHERITE_SWORD)
 
     fun customItemId(stack: ItemStack) =
         stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.getString(CUSTOM_ITEM_KEY)?.orElse(null)
@@ -112,20 +117,13 @@ internal object CtfItems {
     }
 
     fun teamWoolStack(side: TeamSide?, count: Int): ItemStack {
-        val actualSide = side ?: TeamSide.BLUE
-        val color = if (actualSide == TeamSide.BLUE) DyeColor.BLUE else DyeColor.RED
-        return ItemStack(Blocks.WOOL.pick(color).asItem(), count).apply {
-            setCustomItem(this, ITEM_WOOL)
-        }
+        val color = if ((side ?: TeamSide.BLUE) == TeamSide.BLUE) DyeColor.BLUE else DyeColor.RED
+        return ItemStack(Blocks.WOOL.pick(color).asItem(), count)
     }
 
     fun teamPlanksStack(side: TeamSide?, count: Int): ItemStack {
-        val actualSide = side ?: TeamSide.BLUE
-        val block = if (actualSide == TeamSide.BLUE) Blocks.WARPED_PLANKS else Blocks.CRIMSON_PLANKS
-        return ItemStack(block.asItem(), count).apply {
-            set(DataComponents.ITEM_NAME, Component.literal("${actualSide.displayName} Planks").withStyle(ChatFormatting.GRAY))
-            setCustomItem(this, ITEM_PLANKS)
-        }
+        val block = if ((side ?: TeamSide.BLUE) == TeamSide.BLUE) Blocks.WARPED_PLANKS else Blocks.CRIMSON_PLANKS
+        return ItemStack(block.asItem(), count)
     }
 
     fun addEnchantment(server: MinecraftServer, stack: ItemStack, key: ResourceKey<Enchantment>, level: Int) {
@@ -209,16 +207,20 @@ internal object CtfItems {
         setCustomItem(this, ITEM_AXE)
     }
 
-    fun buildItemId(stack: ItemStack): String? {
-        val customId = customItemId(stack)
-        return when {
-            customId == ITEM_WOOL || stack.item == Blocks.WOOL.blue.asItem() || stack.item == Blocks.WOOL.red.asItem() -> ITEM_WOOL
-            customId == ITEM_PLANKS || stack.item == Blocks.WARPED_PLANKS.asItem() || stack.item == Blocks.CRIMSON_PLANKS.asItem() -> ITEM_PLANKS
-            else -> null
-        }
+    fun isMeleeItem(stack: ItemStack) = stack.item in meleeItems
+
+    fun isBuildBlock(stack: ItemStack) =
+        stack.item == Blocks.WOOL.blue.asItem() ||
+            stack.item == Blocks.WOOL.red.asItem() ||
+            stack.item == Blocks.WARPED_PLANKS.asItem() ||
+            stack.item == Blocks.CRIMSON_PLANKS.asItem()
+
+    fun isScroll(stack: ItemStack) = when (customItemId(stack)) {
+        ITEM_SCROLL_FIREBALL, ITEM_SCROLL_FROST, ITEM_SCROLL_MAGIC, ITEM_SCROLL_SHIELD, ITEM_SCROLL_BLINK -> true
+        else -> false
     }
 
-    fun handleUse(game: Ctf, player: ServerPlayer, hand: InteractionHand, stack: ItemStack): InteractionResult {
+    fun handleUse(game: Ctf, player: ServerPlayer, hand: InteractionHand, stack: ItemStack, hitResult: BlockHitResult? = null): InteractionResult {
         val itemId = customItemId(stack) ?: return InteractionResult.PASS
         return when (itemId) {
             ITEM_SPEED_POTION, ITEM_INVIS_POTION, ITEM_GRAVITY_POTION, ITEM_KNOCKBACK_POTION -> {
@@ -234,18 +236,21 @@ internal object CtfItems {
             }
             ITEM_LAUNCH_FEATHER -> {
                 val look = player.lookAngle
-                player.deltaMovement = player.deltaMovement.add(look.x * 2.0, max(0.35, look.y * 2.0 + 0.35), look.z * 2.0)
+                val velocity = Vec3(look.x * 2.0, max(0.35, look.y * 2.0 + 0.35), look.z * 2.0)
+                player.setDeltaMovement(velocity)
+                player.setOnGround(false)
+                player.connection.send(ClientboundSetEntityMotionPacket(player))
                 game.playSound(player.blockPosition(), SoundEvents.BUNDLE_DROP_CONTENTS, 1.0f, 2.0f)
                 consumeOne(player, hand)
                 InteractionResult.SUCCESS
             }
             ITEM_SMOKE_BOMB -> {
-                game.combat.launchProjectile(player, ProjectileKind.SMOKE_BOMB, 1.25, 45)
+                game.combat.launchLinearProjectile(player, ProjectileKind.SMOKE_BOMB, 0.9, 40)
                 consumeOne(player, hand)
                 InteractionResult.SUCCESS
             }
             ITEM_WOOL_BOMB -> {
-                game.combat.launchProjectile(player, ProjectileKind.WOOL_BOMB, 1.3, 100)
+                game.combat.launchLinearProjectile(player, ProjectileKind.WOOL_BOMB, 0.825, 100)
                 consumeOne(player, hand)
                 InteractionResult.SUCCESS
             }
@@ -265,8 +270,10 @@ internal object CtfItems {
                 InteractionResult.SUCCESS
             }
             ITEM_TNT -> {
-                val target = player.position().add(player.lookAngle.scale(2.0))
-                game.combat.spawnTimedExplosion(player, target)
+                val hit = hitResult ?: return InteractionResult.FAIL
+                if (hit.direction == Direction.DOWN) return InteractionResult.FAIL
+                val target = BlockPlaceContext(player, hand, stack, hit).clickedPos
+                if (!game.combat.placeTnt(player, target)) return InteractionResult.FAIL
                 consumeOne(player, hand)
                 InteractionResult.SUCCESS
             }

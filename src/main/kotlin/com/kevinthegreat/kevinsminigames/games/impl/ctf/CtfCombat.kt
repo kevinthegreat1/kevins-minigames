@@ -4,6 +4,9 @@ import com.mojang.math.Transformation
 import net.minecraft.ChatFormatting
 import net.minecraft.core.BlockPos
 import net.minecraft.core.component.DataComponents
+import net.minecraft.core.particles.DustParticleOptions
+import net.minecraft.core.particles.ParticleOptions
+import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.sounds.SoundEvents
@@ -19,6 +22,7 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import org.joml.Quaternionf
 import org.joml.Vector3f
@@ -30,6 +34,7 @@ internal enum class ProjectileKind { SMOKE_BOMB, WOOL_BOMB, FLAMETHROWER, ZOMBIE
 
 internal class CtfCombat(private val game: Ctf) {
     private val projectiles = mutableListOf<CtfProjectile>()
+    private val linearProjectiles = mutableListOf<LinearProjectile>()
     private val timedExplosions = mutableListOf<TimedExplosion>()
     private val traps = mutableListOf<CtfTrap>()
     private val pickups = mutableListOf<CtfPickup>()
@@ -37,6 +42,7 @@ internal class CtfCombat(private val game: Ctf) {
 
     fun tick() {
         tickProjectiles()
+        tickLinearProjectiles()
         tickExplosions()
         tickTraps()
         tickPickups()
@@ -45,9 +51,9 @@ internal class CtfCombat(private val game: Ctf) {
     fun cleanup() {
         projectiles.forEach { it.entity.discard() }
         projectiles.clear()
+        linearProjectiles.clear()
         timedExplosions.forEach { it.display.discard() }
         timedExplosions.clear()
-        traps.forEach { it.display.discard() }
         traps.clear()
         pickups.forEach { it.entity.discard() }
         pickups.clear()
@@ -64,6 +70,31 @@ internal class CtfCombat(private val game: Ctf) {
         game.playSound(player.blockPosition(), SoundEvents.SNOWBALL_THROW, 1.0f, 1.0f)
     }
 
+    fun launchLinearProjectile(player: ServerPlayer, kind: ProjectileKind, speed: Double, maxTicks: Int) {
+        val start = player.position().add(0.0, 1.6, 0.0)
+        linearProjectiles += LinearProjectile(kind, player.uuid, game.sideOf(player) ?: TeamSide.BLUE, start, player.lookAngle.normalize(), speed, maxTicks)
+        when (kind) {
+            ProjectileKind.WOOL_BOMB -> game.playSound(player.blockPosition(), SoundEvents.FIREWORK_ROCKET_LAUNCH, 3.0f, 0.0f)
+            ProjectileKind.SMOKE_BOMB -> game.playSound(player.blockPosition(), SoundEvents.EGG_THROW, 2.0f, 1.75f)
+            else -> game.playSound(player.blockPosition(), SoundEvents.SNOWBALL_THROW, 1.0f, 1.0f)
+        }
+    }
+
+    fun placeTnt(player: ServerPlayer, target: BlockPos): Boolean {
+        val bounds = game.mapManager.boundingBox ?: return false
+        if (target.x !in bounds.minX()..bounds.maxX() ||
+            target.y !in bounds.minY()..bounds.maxY() ||
+            target.z !in bounds.minZ()..bounds.maxZ()
+        ) return false
+        val state = game.level.getBlockState(target)
+        if (!state.isAir && !state.canBeReplaced()) return false
+        val baseY = if (isProjectilePass(target.below())) target.y + 1.0 else target.y.toDouble()
+        val box = AABB(target.x + 0.125, baseY, target.z + 0.125, target.x + 0.875, baseY + 1.0, target.z + 0.875)
+        if (!game.level.noCollision(null, box) || game.level.getEntities(null, box).isNotEmpty()) return false
+        spawnTimedExplosion(player, Vec3(target.x + 0.5, baseY + 0.5, target.z + 0.5))
+        return true
+    }
+
     fun spawnTimedExplosion(player: ServerPlayer, pos: Vec3) {
         val display = Display.BlockDisplay(EntityTypes.BLOCK_DISPLAY, game.level)
         display.blockState = Blocks.TNT.defaultBlockState()
@@ -75,14 +106,9 @@ internal class CtfCombat(private val game: Ctf) {
     }
 
     fun placeTrap(player: ServerPlayer) {
-        val pos = player.position()
-        val display = Display.BlockDisplay(EntityTypes.BLOCK_DISPLAY, game.level)
-        display.blockState = Blocks.STONE_PRESSURE_PLATE.defaultBlockState()
-        display.setPos(pos.x, pos.y, pos.z)
-        display.setTransformation(Transformation(Vector3f(-0.5f, -0.5f, -0.5f), Quaternionf(), Vector3f(1f, 1f, 1f), Quaternionf()))
-        game.level.addFreshEntity(display)
-        traps += CtfTrap(player.uuid, game.sideOf(player) ?: TeamSide.BLUE, pos, 0, display)
-        game.playSound(player.blockPosition(), SoundEvents.UI_BUTTON_CLICK.value(), 1.0f, 2.0f)
+        val side = game.sideOf(player) ?: return
+        traps += CtfTrap(player.uuid, side, player.position().add(0.0, 0.5, 0.0))
+        game.playSound(player.blockPosition(), SoundEvents.CHEST_CLOSE, 2.0f, 2.0f)
     }
 
     fun spawnCoinRainPickup() {
@@ -135,41 +161,70 @@ internal class CtfCombat(private val game: Ctf) {
                 val pos = projectile.lastPos
                 projectile.entity.discard()
                 iterator.remove()
-                detonateProjectile(projectile, pos)
+                detonateProjectile(projectile.kind, projectile.owner, projectile.side, pos)
             }
         }
     }
 
-    private fun detonateProjectile(projectile: CtfProjectile, pos: Vec3) {
+    private fun tickLinearProjectiles() {
+        if (linearProjectiles.isEmpty()) return
+        val iterator = linearProjectiles.iterator()
+        while (iterator.hasNext()) {
+            val projectile = iterator.next()
+            projectile.ticks++
+            projectile.pos = projectile.pos.add(projectile.direction.scale(projectile.speed))
+            when (projectile.kind) {
+                ProjectileKind.WOOL_BOMB -> {
+                    sendParticles(DustParticleOptions(0xFFFFFF, 2f), projectile.pos, 3, 0.1, 0.1, 0.1, 0.01)
+                    sendParticles(ParticleTypes.SMALL_FLAME, projectile.pos, 3, 0.0, 0.0, 0.0, 0.025)
+                }
+                ProjectileKind.SMOKE_BOMB -> sendParticles(ParticleTypes.SMOKE, projectile.pos, 10, 0.1, 0.1, 0.1, 0.01)
+                else -> {}
+            }
+            val hitBlock = !isProjectilePass(BlockPos.containing(projectile.pos.x, projectile.pos.y, projectile.pos.z))
+            val hitEnemy = projectile.kind == ProjectileKind.SMOKE_BOMB &&
+                hasEnemyWithin(projectile.side, projectile.pos.add(0.0, -1.0, 0.0), 1.0)
+            if (hitBlock || hitEnemy || projectile.ticks >= projectile.maxTicks) {
+                iterator.remove()
+                detonateProjectile(projectile.kind, projectile.owner, projectile.side, projectile.pos)
+            }
+        }
+    }
+
+    private fun detonateProjectile(kind: ProjectileKind, ownerId: UUID, side: TeamSide, pos: Vec3) {
         val center = BlockPos.containing(pos)
-        when (projectile.kind) {
+        when (kind) {
             ProjectileKind.SMOKE_BOMB -> {
-                forEachEnemyPlayer(projectile.side, pos, 6.0) { enemy ->
+                sendParticles(ParticleTypes.LARGE_SMOKE, pos, 200, 0.0, 0.0, 0.0, 0.35)
+                sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, pos, 1000, 2.0, 2.0, 2.0, 0.01)
+                forEachEnemyPlayer(side, pos, 6.0) { enemy ->
                     game.addEffect(enemy, MobEffects.BLINDNESS, 4 * 20, 0)
                     game.addEffect(enemy, MobEffects.SLOWNESS, 8 * 20, 1)
                     game.addEffect(enemy, MobEffects.WEAKNESS, 6 * 20, 0)
                 }
-                game.playSound(center, SoundEvents.FIRE_EXTINGUISH, 2.0f, 0.8f)
+                game.playSound(center, SoundEvents.FIRE_EXTINGUISH, 2.0f, 0.0f)
             }
             ProjectileKind.WOOL_BOMB -> {
+                sendParticles(ParticleTypes.POOF, pos, 200, 0.0, 0.0, 0.0, 0.35)
                 forEachBlockInRadius(center, 3) { blockPos ->
                     val state = game.level.getBlockState(blockPos)
                     if (state.block == Blocks.WOOL.red || state.block == Blocks.WOOL.blue) {
                         game.level.setBlock(blockPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL)
                     }
                 }
-                game.playSound(center, SoundEvents.GENERIC_EXPLODE, 2.0f, 1.5f)
+                game.playSound(center, SoundEvents.GENERIC_EXPLODE, 2.0f, 2.0f)
             }
             ProjectileKind.FLAMETHROWER -> {
-                forEachEnemyPlayer(projectile.side, pos, 3.0) { enemy ->
+                forEachEnemyPlayer(side, pos, 3.0) { enemy ->
                     enemy.hurtServer(game.level, game.level.damageSources().onFire(), 2.0f)
                     enemy.remainingFireTicks = max(enemy.remainingFireTicks, 60)
                 }
             }
-            ProjectileKind.ZOMBIE_SNOWBALL, ProjectileKind.MEGA_ZOMBIE_SNOWBALL -> spawnZombie(pos, projectile.side, projectile.kind == ProjectileKind.MEGA_ZOMBIE_SNOWBALL)
+            ProjectileKind.ZOMBIE_SNOWBALL, ProjectileKind.MEGA_ZOMBIE_SNOWBALL ->
+                spawnZombie(pos, side, kind == ProjectileKind.MEGA_ZOMBIE_SNOWBALL)
             ProjectileKind.FIREBALL -> {
-                val owner = game.playerManager.players.firstOrNull { it.uuid == projectile.owner }
-                forEachEnemyPlayer(projectile.side, pos, 3.0) { enemy ->
+                val owner = game.playerManager.players.firstOrNull { it.uuid == ownerId }
+                forEachEnemyPlayer(side, pos, 3.0) { enemy ->
                     val source = if (owner != null) game.level.damageSources().playerAttack(owner) else game.level.damageSources().onFire()
                     enemy.hurtServer(game.level, source, 6.0f)
                     enemy.remainingFireTicks = max(enemy.remainingFireTicks, 60)
@@ -177,13 +232,13 @@ internal class CtfCombat(private val game: Ctf) {
                 game.playSound(center, SoundEvents.GENERIC_EXPLODE, 1.0f, 1.0f)
             }
             ProjectileKind.FROST -> {
-                forEachEnemyPlayer(projectile.side, pos, 3.0) { enemy ->
+                forEachEnemyPlayer(side, pos, 3.0) { enemy ->
                     game.addEffect(enemy, MobEffects.SLOWNESS, 5 * 20, 1)
                 }
             }
             ProjectileKind.MAGIC -> {
-                val owner = game.playerManager.players.firstOrNull { it.uuid == projectile.owner }
-                forEachEnemyPlayer(projectile.side, pos, 2.5) { enemy ->
+                val owner = game.playerManager.players.firstOrNull { it.uuid == ownerId }
+                forEachEnemyPlayer(side, pos, 2.5) { enemy ->
                     val source = if (owner != null) game.level.damageSources().playerAttack(owner) else game.level.damageSources().magic()
                     enemy.hurtServer(game.level, source, 5.0f)
                 }
@@ -225,27 +280,45 @@ internal class CtfCombat(private val game: Ctf) {
         while (iterator.hasNext()) {
             val trap = iterator.next()
             trap.ticks++
-            if (trap.ticks >= 3600) {
-                trap.display.discard()
-                iterator.remove()
-                continue
+            if (trap.ticks <= 100) {
+                sendParticles(ParticleTypes.ENCHANTED_HIT, trap.pos, 5, 0.0, 0.25, 0.0, 0.0)
+            }
+            if (trap.ticks == 100) {
+                game.playSound(BlockPos.containing(trap.pos), SoundEvents.TRIAL_SPAWNER_SPAWN_MOB, 2.0f, 1.5f)
+                sendParticles(ParticleTypes.ENCHANTED_HIT, trap.pos, 50, 0.0, 0.5, 0.0, 0.5)
+                sendParticles(trapDust(trap.side, 2f), trap.pos, 12, 0.1, 0.5, 0.1, 0.0)
+            }
+            if (trap.ticks > 100) {
+                sendParticlesToTeam(trap.side, ParticleTypes.CRIT, trap.pos, 5, 0.0, 0.5, 0.0, 0.1)
+                sendParticlesToTeam(trap.side, trapDust(trap.side, 1f), trap.pos, 2, 0.1, 0.25, 0.1, 0.0)
+            }
+            if (isProjectilePass(BlockPos.containing(trap.pos.x, trap.pos.y - 0.25, trap.pos.z))) {
+                trap.pos = trap.pos.subtract(0.0, 0.05, 0.0)
             }
             if (trap.ticks >= 100) {
                 var triggered = false
-                forEachEnemyPlayer(trap.side, trap.pos, 2.0) { enemy ->
-                    if (!triggered) {
-                        triggered = true
-                        enemy.hurtServer(game.level, game.level.damageSources().genericKill(), 9.0f)
-                        enemy.sendSystemMessage(Component.literal("You walked into an enemy trap!").withStyle(ChatFormatting.GRAY))
-                    }
+                forEachEnemyPlayer(trap.side, trap.pos.add(0.0, -1.0, 0.0), 2.0) { enemy ->
+                    triggered = true
+                    enemy.hurtServer(game.level, game.level.damageSources().genericKill(), 9.0f)
+                    enemy.sendSystemMessage(Component.literal("You walked into an enemy trap!").withStyle(ChatFormatting.ITALIC, ChatFormatting.GRAY))
+                    sendParticles(ParticleTypes.DAMAGE_INDICATOR, enemy.position().add(0.0, 1.0, 0.0), 50, 0.0, 0.0, 0.0, 0.35)
                 }
                 if (triggered) {
-                    trap.display.discard()
+                    detonateTrap(trap)
                     iterator.remove()
-                    game.playSound(BlockPos.containing(trap.pos), SoundEvents.FIREWORK_ROCKET_BLAST, 1.0f, 0.8f)
+                    continue
                 }
             }
+            if (trap.ticks >= 3600) {
+                detonateTrap(trap)
+                iterator.remove()
+            }
         }
+    }
+
+    private fun detonateTrap(trap: CtfTrap) {
+        game.playSound(BlockPos.containing(trap.pos), SoundEvents.FIREWORK_ROCKET_BLAST, 1.0f, 0.0f)
+        sendParticles(ParticleTypes.SMOKE, trap.pos.add(0.0, 0.25, 0.0), 500, 0.0, 0.25, 0.0, 0.05)
     }
 
     private fun tickPickups() {
@@ -266,6 +339,33 @@ internal class CtfCombat(private val game: Ctf) {
                 pickup.entity.discard()
                 iterator.remove()
             }
+        }
+    }
+
+    private fun isProjectilePass(pos: BlockPos) =
+        game.level.getBlockState(pos).getCollisionShape(game.level, pos).isEmpty
+
+    private fun trapDust(side: TeamSide, scale: Float) =
+        DustParticleOptions(if (side == TeamSide.BLUE) 0x3B5BFF else 0xFF4545, scale)
+
+    private fun sendParticles(particle: ParticleOptions, pos: Vec3, count: Int, dx: Double, dy: Double, dz: Double, speed: Double) {
+        game.level.sendParticles(particle, true, true, pos.x, pos.y, pos.z, count, dx, dy, dz, speed)
+    }
+
+    private fun sendParticlesToTeam(side: TeamSide, particle: ParticleOptions, pos: Vec3, count: Int, dx: Double, dy: Double, dz: Double, speed: Double) {
+        for (player in game.playerManager.players) {
+            if (game.sideOf(player) == side) {
+                game.level.sendParticles(player, particle, true, true, pos.x, pos.y, pos.z, count, dx, dy, dz, speed)
+            }
+        }
+    }
+
+    private fun hasEnemyWithin(side: TeamSide, pos: Vec3, radius: Double): Boolean {
+        val radiusSq = radius * radius
+        return game.playerManager.players.any {
+            !it.isSpectator && !it.isDeadOrDying &&
+                game.sideOf(it)?.let { playerSide -> playerSide != side } == true &&
+                it.distanceToSqr(pos) <= radiusSq
         }
     }
 
@@ -299,6 +399,17 @@ internal class CtfCombat(private val game: Ctf) {
         var lastPos: Vec3 = entity.position(),
     )
 
+    private data class LinearProjectile(
+        val kind: ProjectileKind,
+        val owner: UUID,
+        val side: TeamSide,
+        var pos: Vec3,
+        val direction: Vec3,
+        val speed: Double,
+        val maxTicks: Int,
+        var ticks: Int = 0,
+    )
+
     private data class TimedExplosion(
         val owner: UUID,
         val side: TeamSide,
@@ -310,9 +421,8 @@ internal class CtfCombat(private val game: Ctf) {
     private data class CtfTrap(
         val owner: UUID,
         val side: TeamSide,
-        val pos: Vec3,
+        var pos: Vec3,
         var ticks: Int = 0,
-        val display: Display.BlockDisplay,
     )
 
     private data class CtfPickup(val entity: ItemEntity, val isGem: Boolean, val amount: Int)
