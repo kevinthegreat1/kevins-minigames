@@ -147,7 +147,7 @@ internal class CtfFlags(private val game: Ctf) {
     private fun dropFlag(flag: FlagState, player: ServerPlayer) {
         flag.holder = null
         player.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY)
-        if (player.y < Ctf.options.selectedMap.deathPlaneY) {
+        if (player.y < Ctf.options.selectedMap.deathPlaneY || player.y >= Ctf.OUT_OF_BOUNDS_Y) {
             returnFlagHome(flag, announce = true)
             return
         }
@@ -176,7 +176,7 @@ internal class CtfFlags(private val game: Ctf) {
                 } else if (player.isAlive) {
                     game.addEffect(player, MobEffects.GLOWING, 20, 0)
                     if (player.getItemBySlot(EquipmentSlot.HEAD).item != flag.type.woolItem) {
-                        player.setItemSlot(EquipmentSlot.HEAD, CtfItems.flagItemStack(flag.type))
+                        player.setItemSlot(EquipmentSlot.HEAD, CtfItems.flagItemStack(game, flag.type))
                     }
                 }
             }
@@ -251,7 +251,7 @@ internal class CtfFlags(private val game: Ctf) {
         flag.holder = player.uuid
         flag.dropTicks = 0
         removeFlagEntities(flag)
-        player.setItemSlot(EquipmentSlot.HEAD, CtfItems.flagItemStack(flag.type))
+        player.setItemSlot(EquipmentSlot.HEAD, CtfItems.flagItemStack(game, flag.type))
         game.addEffect(player, MobEffects.GLOWING, 40, 0)
         game.addScore(player, game.flagsStolenObjective, 1)
         game.coins.deposit(player, 20)

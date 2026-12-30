@@ -15,6 +15,12 @@ fun onInventoryChanged(player: ServerPlayer) {
     player.inventoryMenu.slotsChanged(player.inventory)
 }
 
+fun clearPlayerState(player: ServerPlayer) {
+    clearInventory(player)
+    player.removeAllEffects()
+    onInventoryChanged(player)
+}
+
 fun sendTitle(players: Collection<ServerPlayer>, message: Component, factory: (Component) -> Packet<*>) =
     players.forEach { sendTitle(it, message, factory) }
 

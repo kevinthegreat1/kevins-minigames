@@ -5,6 +5,7 @@ import com.kevinthegreat.kevinsminigames.games.Minigame
 import com.kevinthegreat.kevinsminigames.options.SpawnOptions
 import com.kevinthegreat.kevinsminigames.options.TeamOptions
 import com.kevinthegreat.kevinsminigames.utils.clearInventory
+import com.kevinthegreat.kevinsminigames.utils.clearPlayerState
 import com.kevinthegreat.kevinsminigames.utils.onInventoryChanged
 import net.minecraft.core.BlockPos
 import net.minecraft.core.GlobalPos
@@ -44,9 +45,7 @@ class PlayerManager(
             minigame.server.scoreboard.removePlayerFromTeam(player.scoreboardName)
         }
         scoreboardManager.resetScores(player)
-        clearInventory(player)
-        player.removeAllEffects()
-        onInventoryChanged(player)
+        clearPlayerState(player)
         if (player.isSpectator) player.setGameMode(minigame.type.gameMode)
 
         return true
@@ -109,11 +108,7 @@ class PlayerManager(
     }
 
     internal fun cleanUp() {
-        players.forEach { player ->
-            clearInventory(player)
-            player.removeAllEffects()
-            onInventoryChanged(player)
-        }
+        players.forEach(::clearPlayerState)
         players.filter { it.isSpectator }.forEach { it.setGameMode(minigame.type.gameMode) }
         players.clear()
     }

@@ -48,16 +48,16 @@ internal class CtfModifiers(private val game: Ctf) {
     }
 
     fun onKill(killer: ServerPlayer) {
-        if (Ctf.options.luckyBlocks.value) game.giveItem(killer, CtfItems.luckyBlockStack())
+        if (Ctf.options.luckyBlocks.value) game.loadout.giveItem(killer, CtfItems.luckyBlockStack())
     }
 
     fun useLuckyBlock(player: ServerPlayer) {
         when (Random.nextInt(6)) {
             0 -> { game.coins.deposit(player, 20); player.sendSystemMessage(Component.literal("Lucky! +20 Coins").withStyle(ChatFormatting.GOLD)) }
             1 -> { game.gems.deposit(player, 10); player.sendSystemMessage(Component.literal("Lucky! +10 Gems").withStyle(ChatFormatting.GREEN)) }
-            2 -> { game.giveItem(player, CtfItems.potionStack(CtfItems.ITEM_SPEED_POTION, "Speed Potion")); player.sendSystemMessage(Component.literal("Lucky! A Speed Potion").withStyle(ChatFormatting.YELLOW)) }
-            3 -> { game.giveItem(player, ItemStack(Items.GOLDEN_APPLE, 2)); player.sendSystemMessage(Component.literal("Lucky! Golden Apples").withStyle(ChatFormatting.YELLOW)) }
-            4 -> { game.giveItem(player, CtfItems.customStack(Items.FIREWORK_STAR, CtfItems.ITEM_SMOKE_BOMB, "Smoke Bomb", 1, 3)); player.sendSystemMessage(Component.literal("Lucky! A Smoke Bomb").withStyle(ChatFormatting.YELLOW)) }
+            2 -> { game.loadout.giveItem(player, CtfItems.potionStack(CtfItems.ITEM_SPEED_POTION, "Speed Potion")); player.sendSystemMessage(Component.literal("Lucky! A Speed Potion").withStyle(ChatFormatting.YELLOW)) }
+            3 -> { game.loadout.giveItem(player, ItemStack(Items.GOLDEN_APPLE, 2)); player.sendSystemMessage(Component.literal("Lucky! Golden Apples").withStyle(ChatFormatting.YELLOW)) }
+            4 -> { game.loadout.giveItem(player, CtfItems.customStack(Items.FIREWORK_STAR, CtfItems.ITEM_SMOKE_BOMB, "Smoke Bomb", 1, 3)); player.sendSystemMessage(Component.literal("Lucky! A Smoke Bomb").withStyle(ChatFormatting.YELLOW)) }
             else -> {
                 game.combat.spawnTimedExplosion(player, player.position())
                 player.sendSystemMessage(Component.literal("Unlucky! TNT!").withStyle(ChatFormatting.RED))

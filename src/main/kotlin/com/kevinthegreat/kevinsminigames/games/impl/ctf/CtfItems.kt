@@ -8,6 +8,7 @@ import net.minecraft.core.registries.Registries
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.network.chat.Component
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket
+import net.minecraft.resources.Identifier
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
@@ -17,12 +18,16 @@ import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.EquipmentSlot
+import net.minecraft.world.entity.EquipmentSlotGroup
+import net.minecraft.world.entity.ai.attributes.AttributeModifier
+import net.minecraft.world.entity.ai.attributes.Attributes
 import net.minecraft.world.item.DyeColor
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.item.component.CustomData
 import net.minecraft.world.item.component.DyedItemColor
+import net.minecraft.world.item.component.ItemAttributeModifiers
 import net.minecraft.world.item.component.ItemLore
 import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.item.enchantment.Enchantment
@@ -32,18 +37,6 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.Vec3
 import kotlin.math.max
-
-internal data class CtfPlayerState(
-    var armorLevel: Int = 0,
-    var meleeLevel: Int = 0,
-    var armorEnchantLevel: Int = 0,
-    var meleeEnchantLevel: Int = 0,
-    var rangedEnchantLevel: Int = 0,
-    var hasShears: Boolean = false,
-    var hasAxe: Boolean = false,
-    var kills: Int = 0,
-    var scrolls: List<String> = emptyList(),
-)
 
 internal object CtfItems {
     private const val CUSTOM_ITEM_KEY = "ctf_item"
@@ -71,6 +64,22 @@ internal object CtfItems {
     const val ITEM_SCROLL_BLINK = "scroll_blink"
 
     private val meleeItems = setOf(Items.WOODEN_SWORD, Items.STONE_SWORD, Items.IRON_SWORD, Items.DIAMOND_SWORD, Items.NETHERITE_SWORD)
+    private val scrollItems = setOf(
+        ITEM_SCROLL_FIREBALL,
+        ITEM_SCROLL_FROST,
+        ITEM_SCROLL_MAGIC,
+        ITEM_SCROLL_SHIELD,
+        ITEM_SCROLL_BLINK,
+    )
+    private val actionCooldowns = mapOf(
+        ITEM_LAUNCH_FEATHER to 8,
+        ITEM_SMOKE_BOMB to 8,
+        ITEM_WOOL_BOMB to 8,
+        ITEM_TRAP_KIT to 8,
+        ITEM_FLAMETHROWER to 5,
+        ITEM_LUCKY_BLOCK to 10,
+    )
+    private val customActionItems = actionCooldowns.keys + scrollItems
 
     fun customItemId(stack: ItemStack) =
         stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.getString(CUSTOM_ITEM_KEY)?.orElse(null)
@@ -107,12 +116,11 @@ internal object CtfItems {
         return customStack(Items.PAPER, id, name, 1, 1)
     }
 
-    fun randomScrolls() = listOf(
-        ITEM_SCROLL_FIREBALL, ITEM_SCROLL_FROST, ITEM_SCROLL_MAGIC, ITEM_SCROLL_SHIELD, ITEM_SCROLL_BLINK,
-    ).shuffled()
+    fun randomScrolls() = scrollItems.shuffled()
 
-    fun flagItemStack(type: FlagType) = ItemStack(type.woolItem).apply {
+    fun flagItemStack(game: Ctf, type: FlagType) = ItemStack(type.woolItem).apply {
         set(DataComponents.ITEM_NAME, Component.literal(type.displayName).withStyle(type.color))
+        addEnchantment(game.server, this, Enchantments.BINDING_CURSE, 1)
         setCustomItem(this, ITEM_FLAG)
     }
 
@@ -134,7 +142,7 @@ internal object CtfItems {
     }
 
     fun armorStack(game: Ctf, player: ServerPlayer, slot: EquipmentSlot): ItemStack {
-        val state = game.state(player)
+        val state = game.playerStates.state(player)
         val side = game.sideOf(player) ?: TeamSide.BLUE
         val item = when (slot) {
             EquipmentSlot.HEAD -> Items.LEATHER_HELMET
@@ -174,7 +182,7 @@ internal object CtfItems {
     }
 
     fun swordStack(game: Ctf, player: ServerPlayer): ItemStack {
-        val state = game.state(player)
+        val state = game.playerStates.state(player)
         val item = when (state.meleeLevel) {
             0 -> Items.WOODEN_SWORD
             1 -> Items.STONE_SWORD
@@ -189,7 +197,7 @@ internal object CtfItems {
     }
 
     fun bowStack(game: Ctf, player: ServerPlayer): ItemStack {
-        val state = game.state(player)
+        val state = game.playerStates.state(player)
         return ItemStack(Items.BOW).apply {
             set(DataComponents.UNBREAKABLE, Unit.INSTANCE)
             if (state.rangedEnchantLevel > 0) addEnchantment(game.server, this, Enchantments.POWER, state.rangedEnchantLevel)
@@ -204,6 +212,21 @@ internal object CtfItems {
 
     fun axeStack(game: Ctf) = ItemStack(Items.STONE_AXE).apply {
         set(DataComponents.UNBREAKABLE, Unit.INSTANCE)
+        set(
+            DataComponents.ATTRIBUTE_MODIFIERS,
+            ItemAttributeModifiers.builder()
+                .add(
+                    Attributes.ATTACK_DAMAGE,
+                    AttributeModifier(Identifier.withDefaultNamespace("attack_damage"), 0.0, AttributeModifier.Operation.ADD_VALUE),
+                    EquipmentSlotGroup.MAINHAND,
+                )
+                .add(
+                    Attributes.ATTACK_SPEED,
+                    AttributeModifier(Identifier.withDefaultNamespace("attack_speed"), -3.5, AttributeModifier.Operation.ADD_VALUE),
+                    EquipmentSlotGroup.MAINHAND,
+                )
+                .build(),
+        )
         setCustomItem(this, ITEM_AXE)
     }
 
@@ -215,14 +238,18 @@ internal object CtfItems {
             stack.item == Blocks.WARPED_PLANKS.asItem() ||
             stack.item == Blocks.CRIMSON_PLANKS.asItem()
 
-    fun isScroll(stack: ItemStack) = when (customItemId(stack)) {
-        ITEM_SCROLL_FIREBALL, ITEM_SCROLL_FROST, ITEM_SCROLL_MAGIC, ITEM_SCROLL_SHIELD, ITEM_SCROLL_BLINK -> true
-        else -> false
-    }
+    fun isScroll(stack: ItemStack) = customItemId(stack) in scrollItems
 
     fun handleUse(game: Ctf, player: ServerPlayer, hand: InteractionHand, stack: ItemStack, hitResult: BlockHitResult? = null): InteractionResult {
         val itemId = customItemId(stack) ?: return InteractionResult.PASS
-        return when (itemId) {
+        if (itemId in customActionItems) {
+            if (game.playerStates.state(player).itemCooldown > 0) return InteractionResult.CONSUME
+            if (!player.offhandItem.isEmpty) {
+                player.sendSystemMessage(Component.literal("Clear your offhand item to use this!").withStyle(ChatFormatting.RED))
+                return InteractionResult.FAIL
+            }
+        }
+        val result = when (itemId) {
             ITEM_SPEED_POTION, ITEM_INVIS_POTION, ITEM_GRAVITY_POTION, ITEM_KNOCKBACK_POTION -> {
                 consumePotion(game, player, stack, itemId)
                 InteractionResult.SUCCESS
@@ -287,10 +314,14 @@ internal object CtfItems {
                 game.modifiers.useLuckyBlock(player)
                 InteractionResult.SUCCESS
             }
-            ITEM_SCROLL_FIREBALL, ITEM_SCROLL_FROST, ITEM_SCROLL_MAGIC, ITEM_SCROLL_SHIELD, ITEM_SCROLL_BLINK ->
-                game.wizardMode.handleUse(player, itemId)
+            in scrollItems -> game.wizardMode.handleUse(player, itemId)
             else -> InteractionResult.FAIL
         }
+        if (result == InteractionResult.SUCCESS) {
+            val cooldown = actionCooldowns[itemId] ?: 0
+            if (cooldown > 0) game.playerStates.state(player).itemCooldown = cooldown
+        }
+        return result
     }
 
     private fun consumePotion(game: Ctf, player: ServerPlayer, stack: ItemStack, id: String) {

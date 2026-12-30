@@ -5,6 +5,7 @@ import net.minecraft.ChatFormatting
 import net.minecraft.core.BlockPos
 import net.minecraft.core.component.DataComponents
 import net.minecraft.core.particles.DustParticleOptions
+import net.minecraft.core.particles.ItemParticleOption
 import net.minecraft.core.particles.ParticleOptions
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.network.chat.Component
@@ -39,6 +40,7 @@ internal class CtfCombat(private val game: Ctf) {
     private val traps = mutableListOf<CtfTrap>()
     private val pickups = mutableListOf<CtfPickup>()
     private val spawnedMobs = mutableListOf<Entity>()
+    private val trappedPlayers = mutableMapOf<UUID, TrappedPlayer>()
 
     fun tick() {
         tickProjectiles()
@@ -46,6 +48,7 @@ internal class CtfCombat(private val game: Ctf) {
         tickExplosions()
         tickTraps()
         tickPickups()
+        tickTrappedPlayers()
     }
 
     fun cleanup() {
@@ -59,7 +62,21 @@ internal class CtfCombat(private val game: Ctf) {
         pickups.clear()
         spawnedMobs.forEach { it.discard() }
         spawnedMobs.clear()
+        trappedPlayers.forEach { (uuid, trap) ->
+            findPlayer(uuid)?.let { restoreTrapped(it, trap) }
+        }
+        trappedPlayers.clear()
     }
+
+    fun onPlayerRemoved(player: ServerPlayer) = releaseTrapped(player)
+
+    fun onPlayerDeath(player: ServerPlayer) = releaseTrapped(player)
+
+    private fun releaseTrapped(player: ServerPlayer) {
+        trappedPlayers.remove(player.uuid)?.let { restoreTrapped(player, it) }
+    }
+
+    private fun findPlayer(uuid: UUID) = game.playerManager.players.firstOrNull { it.uuid == uuid }
 
     fun launchProjectile(player: ServerPlayer, kind: ProjectileKind, speed: Double, maxTicks: Int) {
         val look = player.lookAngle
@@ -81,11 +98,7 @@ internal class CtfCombat(private val game: Ctf) {
     }
 
     fun placeTnt(player: ServerPlayer, target: BlockPos): Boolean {
-        val bounds = game.mapManager.boundingBox ?: return false
-        if (target.x !in bounds.minX()..bounds.maxX() ||
-            target.y !in bounds.minY()..bounds.maxY() ||
-            target.z !in bounds.minZ()..bounds.maxZ()
-        ) return false
+        if (!game.inBounds(target)) return false
         val state = game.level.getBlockState(target)
         if (!state.isAir && !state.canBeReplaced()) return false
         val baseY = if (isProjectilePass(target.below())) target.y + 1.0 else target.y.toDouble()
@@ -207,8 +220,7 @@ internal class CtfCombat(private val game: Ctf) {
             ProjectileKind.WOOL_BOMB -> {
                 sendParticles(ParticleTypes.POOF, pos, 200, 0.0, 0.0, 0.0, 0.35)
                 forEachBlockInRadius(center, 3) { blockPos ->
-                    val state = game.level.getBlockState(blockPos)
-                    if (state.block == Blocks.WOOL.red || state.block == Blocks.WOOL.blue) {
+                    if (Ctf.isTeamWool(game.level.getBlockState(blockPos))) {
                         game.level.setBlock(blockPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL)
                     }
                 }
@@ -223,7 +235,7 @@ internal class CtfCombat(private val game: Ctf) {
             ProjectileKind.ZOMBIE_SNOWBALL, ProjectileKind.MEGA_ZOMBIE_SNOWBALL ->
                 spawnZombie(pos, side, kind == ProjectileKind.MEGA_ZOMBIE_SNOWBALL)
             ProjectileKind.FIREBALL -> {
-                val owner = game.playerManager.players.firstOrNull { it.uuid == ownerId }
+                val owner = findPlayer(ownerId)
                 forEachEnemyPlayer(side, pos, 3.0) { enemy ->
                     val source = if (owner != null) game.level.damageSources().playerAttack(owner) else game.level.damageSources().onFire()
                     enemy.hurtServer(game.level, source, 6.0f)
@@ -237,7 +249,7 @@ internal class CtfCombat(private val game: Ctf) {
                 }
             }
             ProjectileKind.MAGIC -> {
-                val owner = game.playerManager.players.firstOrNull { it.uuid == ownerId }
+                val owner = findPlayer(ownerId)
                 forEachEnemyPlayer(side, pos, 2.5) { enemy ->
                     val source = if (owner != null) game.level.damageSources().playerAttack(owner) else game.level.damageSources().magic()
                     enemy.hurtServer(game.level, source, 5.0f)
@@ -256,16 +268,14 @@ internal class CtfCombat(private val game: Ctf) {
                 val center = BlockPos.containing(explosion.pos)
                 explosion.display.discard()
                 iterator.remove()
-                val owner = game.playerManager.players.firstOrNull { it.uuid == explosion.owner }
+                val owner = findPlayer(explosion.owner)
                 forEachEnemyPlayer(explosion.side, explosion.pos, 4.0) { enemy ->
                     val source = if (owner != null) game.level.damageSources().playerAttack(owner) else game.level.damageSources().genericKill()
                     enemy.hurtServer(game.level, source, 8.0f)
                     enemy.remainingFireTicks = max(enemy.remainingFireTicks, 40)
                 }
                 forEachBlockInRadius(center, 4) { blockPos ->
-                    val state = game.level.getBlockState(blockPos)
-                    if (state.block == Blocks.WOOL.red || state.block == Blocks.WOOL.blue ||
-                        state.block == Blocks.WARPED_PLANKS || state.block == Blocks.CRIMSON_PLANKS) {
+                    if (Ctf.isBreakableBlock(game.level.getBlockState(blockPos))) {
                         game.level.setBlock(blockPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL)
                     }
                 }
@@ -300,6 +310,7 @@ internal class CtfCombat(private val game: Ctf) {
                 forEachEnemyPlayer(trap.side, trap.pos.add(0.0, -1.0, 0.0), 2.0) { enemy ->
                     triggered = true
                     enemy.hurtServer(game.level, game.level.damageSources().genericKill(), 9.0f)
+                    if (enemy.isAlive) trapPlayer(enemy, 70)
                     enemy.sendSystemMessage(Component.literal("You walked into an enemy trap!").withStyle(ChatFormatting.ITALIC, ChatFormatting.GRAY))
                     sendParticles(ParticleTypes.DAMAGE_INDICATOR, enemy.position().add(0.0, 1.0, 0.0), 50, 0.0, 0.0, 0.0, 0.35)
                 }
@@ -314,6 +325,46 @@ internal class CtfCombat(private val game: Ctf) {
                 iterator.remove()
             }
         }
+    }
+
+    private fun trapPlayer(player: ServerPlayer, duration: Int) {
+        trappedPlayers[player.uuid]?.let {
+            it.ticks = duration
+            return
+        }
+        val movement = player.getAttribute(Attributes.MOVEMENT_SPEED)
+        val jump = player.getAttribute(Attributes.JUMP_STRENGTH)
+        val interaction = player.getAttribute(Attributes.BLOCK_INTERACTION_RANGE)
+        trappedPlayers[player.uuid] = TrappedPlayer(movement?.baseValue, jump?.baseValue, interaction?.baseValue, duration)
+        movement?.baseValue = 0.0
+        jump?.baseValue = 0.0
+        interaction?.baseValue = -1.0
+    }
+
+    private fun tickTrappedPlayers() {
+        if (trappedPlayers.isEmpty()) return
+        val iterator = trappedPlayers.entries.iterator()
+        while (iterator.hasNext()) {
+            val (uuid, trap) = iterator.next()
+            val player = findPlayer(uuid)
+            if (player == null) {
+                iterator.remove()
+                continue
+            }
+            trap.ticks--
+            game.addEffect(player, MobEffects.WEAKNESS, 20, 10)
+            sendParticles(ItemParticleOption(ParticleTypes.ITEM, Items.COBWEB), player.position().add(0.0, 1.0, 0.0), 1, 0.5, 0.5, 0.5, 0.0)
+            if (trap.ticks <= 0) {
+                restoreTrapped(player, trap)
+                iterator.remove()
+            }
+        }
+    }
+
+    private fun restoreTrapped(player: ServerPlayer, trap: TrappedPlayer) {
+        trap.movementSpeed?.let { player.getAttribute(Attributes.MOVEMENT_SPEED)?.baseValue = it }
+        trap.jumpStrength?.let { player.getAttribute(Attributes.JUMP_STRENGTH)?.baseValue = it }
+        trap.blockInteractionRange?.let { player.getAttribute(Attributes.BLOCK_INTERACTION_RANGE)?.baseValue = it }
     }
 
     private fun detonateTrap(trap: CtfTrap) {
@@ -426,4 +477,11 @@ internal class CtfCombat(private val game: Ctf) {
     )
 
     private data class CtfPickup(val entity: ItemEntity, val isGem: Boolean, val amount: Int)
+
+    private data class TrappedPlayer(
+        val movementSpeed: Double?,
+        val jumpStrength: Double?,
+        val blockInteractionRange: Double?,
+        var ticks: Int,
+    )
 }

@@ -18,7 +18,7 @@ internal class CtfWizardMode(private val game: Ctf) {
     }
 
     fun giveScrolls(player: ServerPlayer, state: CtfPlayerState) {
-        state.scrolls.take(3).forEach { game.giveItem(player, CtfItems.scrollStack(it)) }
+        state.scrolls.take(3).forEach { game.loadout.giveItem(player, CtfItems.scrollStack(it)) }
     }
 
     fun handleUse(player: ServerPlayer, itemId: String): InteractionResult {
@@ -30,7 +30,7 @@ internal class CtfWizardMode(private val game: Ctf) {
 
     fun reroll(player: ServerPlayer) {
         player.inventory.clearOrCountMatchingItems({ CtfItems.isScroll(it) }, false, -1, player.inventoryMenu.getCraftSlots())
-        val state = game.state(player)
+        val state = game.playerStates.state(player)
         state.scrolls = CtfItems.randomScrolls()
         giveScrolls(player, state)
     }

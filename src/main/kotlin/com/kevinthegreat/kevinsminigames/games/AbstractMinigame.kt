@@ -14,6 +14,7 @@ import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket
 import net.minecraft.resources.Identifier
 import net.minecraft.server.MinecraftServer
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
@@ -134,6 +135,8 @@ abstract class AbstractMinigame<out T : MinigameType>(
     protected open fun tick() {}
 
     open fun onAttackEntity(player: ServerPlayer, entity: Entity, hand: InteractionHand): InteractionResult = InteractionResult.PASS
+
+    open fun onAttackBlock(player: ServerPlayer, pos: BlockPos, direction: Direction): InteractionResult = InteractionResult.PASS
 
     open fun onBlockBreak(player: ServerPlayer, pos: BlockPos, state: BlockState): Boolean = true
 

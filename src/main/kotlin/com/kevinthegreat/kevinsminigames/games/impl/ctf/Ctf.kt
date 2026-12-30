@@ -13,12 +13,12 @@ import com.kevinthegreat.kevinsminigames.options.SpawnOptions
 import com.kevinthegreat.kevinsminigames.options.TeamOptions
 import com.kevinthegreat.kevinsminigames.shops.ScoreboardCurrency
 import com.kevinthegreat.kevinsminigames.shops.Shop
-import com.kevinthegreat.kevinsminigames.utils.onInventoryChanged
 import com.kevinthegreat.kevinsminigames.utils.sendMessage
 import com.kevinthegreat.kevinsminigames.utils.sendTitle
 import com.mojang.math.Transformation
 import net.minecraft.ChatFormatting
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.core.Holder
 import net.minecraft.core.registries.Registries
 import net.minecraft.network.chat.Component
@@ -29,20 +29,24 @@ import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.sounds.SoundEvent
 import net.minecraft.sounds.SoundSource
-import net.minecraft.util.Prediction
+import net.minecraft.tags.BlockTags
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.effect.MobEffect
 import net.minecraft.world.effect.MobEffectInstance
-import net.minecraft.world.entity.*
-import net.minecraft.world.entity.ai.attributes.Attributes
+import net.minecraft.world.effect.MobEffects
+import net.minecraft.world.entity.Display
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.EntityTypes
+import net.minecraft.world.entity.Interaction
 import net.minecraft.world.item.BlockItem
-import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.level.GameType
 import net.minecraft.world.level.Level
+import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.BlockHitResult
@@ -51,7 +55,6 @@ import net.minecraft.world.scores.TeamColor
 import net.minecraft.world.scores.criteria.ObjectiveCriteria
 import org.joml.Quaternionf
 import org.joml.Vector3f
-import java.util.*
 import kotlin.math.max
 
 class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, server), GameWithMap, PvpGame, EliminationGame {
@@ -60,10 +63,12 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
     private val redTeam = addTeam("red", TeamColor.RED)
     private val blueTeam = addTeam("blue", TeamColor.BLUE)
 
-    override val teams get() = mapOf(
-        redTeam to TeamOptions(spawn = SpawnOptions(options.selectedMap.redSpawn, 180f, 0f)),
-        blueTeam to TeamOptions(spawn = SpawnOptions(options.selectedMap.blueSpawn, 0f, 0f)),
-    )
+    override val teams get() = options.selectedMap.let {
+        mapOf(
+            redTeam to TeamOptions(spawn = SpawnOptions(it.redSpawn, it.spawnYaw(it.redSpawn), 0f)),
+            blueTeam to TeamOptions(spawn = SpawnOptions(it.blueSpawn, it.spawnYaw(it.blueSpawn), 0f)),
+        )
+    }
 
     private val coinsObjective = addObjective(
         "coins",
@@ -100,8 +105,10 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
     internal val combat = CtfCombat(this)
     internal val wizardMode = CtfWizardMode(this)
     internal val modifiers = CtfModifiers(this)
+    internal val playerStates = CtfPlayerStates(this)
+    internal val loadout = CtfLoadout(this)
+    internal val rewards = CtfRewards(this)
 
-    private val playerStates = mutableMapOf<UUID, CtfPlayerState>()
     private val shopInteractions = mutableListOf<Pair<Interaction, Display.BlockDisplay>>()
     internal var winningSide: TeamSide? = null
 
@@ -109,9 +116,10 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
         val removed = super.removePlayer(player)
         if (removed) {
             if (started) flags.onPlayerRemoved(player)
-            playerStates.remove(player.uuid)
+            combat.onPlayerRemoved(player)
+            playerStates.remove(player)
             wizardMode.removePlayer(player)
-            player.getAttribute(Attributes.ATTACK_SPEED)?.baseValue = Attributes.DEFAULT_ATTACK_SPEED
+            loadout.resetAttackSpeed(player)
         }
         return removed
     }
@@ -125,52 +133,41 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
     }
 
     override fun onPlayerConfigure(player: ServerPlayer) {
-        if (player.uuid in playerStates) return
-        val state = CtfPlayerState()
-        playerStates[player.uuid] = state
+        if (playerStates.contains(player)) return
+        val state = playerStates.state(player)
         coins.deposit(player, 15)
         wizardMode.initialize(state)
     }
 
     override fun onPlayerSpawn(player: ServerPlayer) {
-        applyAttackSpeed(player)
-        applyGear(player)
-        if (!options.wizardBattle.value) giveItem(player, ItemStack(Items.ARROW, 12))
-        giveItem(player, ItemStack(Items.BREAD, 8))
-        giveItem(player, CtfItems.teamWoolStack(sideOf(player), 32))
-        if (options.apocalypse.value) giveItem(player, CtfItems.flamethrowerStack(5))
+        clearSpawnArea(player.blockPosition())
+        loadout.applyAttackSpeed(player)
+        loadout.applyGear(player)
+        if (!options.wizardBattle.value) loadout.giveItem(player, ItemStack(Items.ARROW, 12))
+        loadout.giveItem(player, ItemStack(Items.BREAD, 8))
+        loadout.giveItem(player, CtfItems.teamWoolStack(sideOf(player), 32))
+        if (options.apocalypse.value) loadout.giveItem(player, CtfItems.flamethrowerStack(5))
+        addEffect(player, MobEffects.RESISTANCE, 3 * 20, 17)
+        addEffect(player, MobEffects.STRENGTH, 3 * 20, 1)
+        addEffect(player, MobEffects.INSTANT_HEALTH, 20, 20)
+        addEffect(player, MobEffects.FIRE_RESISTANCE, 5 * 20, 0)
+        addEffect(player, MobEffects.REGENERATION, 4 * 20, 10)
     }
 
     override fun onDeath(victim: ServerPlayer, killer: ServerPlayer?, source: DamageSource) {
         if (!started) return
-        flags.onDeath(victim)
-        val killerSide = killer?.let(::sideOf)
-        if (killer != null && killer != victim && killerSide != null && killerSide != sideOf(victim)) {
-            val killerState = state(killer)
-            killerState.kills++
-            coins.deposit(killer, 12)
-            val gemScore = gems.balance(victim)
-            val stolen = if (gemScore > 0) max(1, gemScore / 4) else 0
-            if (stolen > 0) {
-                gems.withdraw(victim, stolen)
-                victim.sendSystemMessage(Component.literal("You lost $stolen Gems!").withStyle(ChatFormatting.GRAY))
-            }
-            gems.deposit(killer, stolen + 6)
-            modifiers.onKill(killer)
-            killer.sendSystemMessage(Component.empty()
-                .append(Component.literal("Killed ").withStyle(ChatFormatting.GRAY))
-                .append(victim.displayName)
-                .append(Component.literal(" (+12 Coins)").withStyle(ChatFormatting.GOLD)))
-            if (killerState.kills == 3 || killerState.kills == 5 || killerState.kills == 10) {
-                sendMessage(playerManager.players, Component.empty()
-                    .append(killer.displayName)
-                    .append(Component.literal(" is on a ${killerState.kills} kill streak!").withStyle(ChatFormatting.GOLD)))
-            }
+        sideOf(victim)?.let { side ->
+            val selectedMap = options.selectedMap
+            clearSpawnArea(if (side == TeamSide.BLUE) selectedMap.blueSpawn else selectedMap.redSpawn)
         }
+        combat.onPlayerDeath(victim)
+        flags.onDeath(victim)
+        rewards.onDeath(victim, killer)
     }
 
     override fun tick() {
-        checkDeathPlane()
+        checkOutOfBounds()
+        playerStates.tick()
         flags.tick()
         combat.tick()
         modifiers.tick()
@@ -185,13 +182,15 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
         return flags.interactWithEntity(player, entity)
     }
 
+    override fun onAttackBlock(player: ServerPlayer, pos: BlockPos, direction: Direction): InteractionResult {
+        if (!hasPlayer(player)) return InteractionResult.PASS
+        return if (onBlockBreak(player, pos, level.getBlockState(pos))) InteractionResult.PASS else InteractionResult.FAIL
+    }
+
     override fun onBlockBreak(player: ServerPlayer, pos: BlockPos, state: BlockState): Boolean {
         if (!hasPlayer(player)) return true
         if (!started) return false
-        val bounds = mapManager.boundingBox ?: return false
-        if (pos.x !in bounds.minX()..bounds.maxX() || pos.y !in bounds.minY()..bounds.maxY() || pos.z !in bounds.minZ()..bounds.maxZ()) return false
-        return state.block == Blocks.WOOL.red || state.block == Blocks.WOOL.blue ||
-            state.block == Blocks.WARPED_PLANKS || state.block == Blocks.CRIMSON_PLANKS
+        return inBounds(pos) && isBreakableBlock(state)
     }
 
     override fun onUseEntity(player: ServerPlayer, entity: Entity, hand: InteractionHand): InteractionResult {
@@ -208,12 +207,7 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
         val stack = player.getItemInHand(hand)
         if (CtfItems.isBuildBlock(stack)) {
             val target = BlockPlaceContext(player, hand, stack, hitResult).clickedPos
-            val bounds = mapManager.boundingBox ?: return InteractionResult.FAIL
-            if (target.x !in bounds.minX()..bounds.maxX() ||
-                target.y !in bounds.minY()..bounds.maxY() ||
-                target.z !in bounds.minZ()..bounds.maxZ()
-            ) return InteractionResult.FAIL
-            return InteractionResult.PASS
+            return if (inBounds(target)) InteractionResult.PASS else InteractionResult.FAIL
         }
         val itemId = CtfItems.customItemId(stack)
         if (itemId != null) return CtfItems.handleUse(this, player, hand, stack, hitResult)
@@ -238,10 +232,8 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
     }
 
     override fun shouldEnd(alivePlayers: Collection<ServerPlayer>): Boolean {
-        if (!options.elimination.value || !started) return false
-        if (flags.capturedCount(TeamSide.BLUE) >= 2 && alivePlayers.none { sideOf(it) == TeamSide.RED }) return true
-        if (flags.capturedCount(TeamSide.RED) >= 2 && alivePlayers.none { sideOf(it) == TeamSide.BLUE }) return true
-        return false
+        if (!started) return false
+        return alivePlayers.none { sideOf(it) == TeamSide.RED } || alivePlayers.none { sideOf(it) == TeamSide.BLUE }
     }
 
     override fun onEnd() {
@@ -271,90 +263,27 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
         scoreboardManager.showResults(playerManager.players)
     }
 
-    override fun onMapReset(mapManager: MapManager) {
-        cleanupWorldEntities()
-        flags.reset()
-        modifiers.reset()
-        wizardMode.reset()
-        playerStates.clear()
-        winningSide = null
-    }
+    override fun onMapReset(mapManager: MapManager) = resetGame()
 
-    override fun onCleanUp() {
+    override fun onCleanUp() = resetGame(resetPlayers = true)
+
+    private fun resetGame(resetPlayers: Boolean = false) {
         cleanupWorldEntities()
         flags.reset()
         modifiers.reset()
         wizardMode.reset()
-        playerManager.players.forEach { player ->
-            player.getAttribute(Attributes.ATTACK_SPEED)?.baseValue = Attributes.DEFAULT_ATTACK_SPEED
+        if (resetPlayers) {
+            playerManager.players.forEach(loadout::resetAttackSpeed)
         }
         playerStates.clear()
         winningSide = null
     }
-
-    internal fun state(player: ServerPlayer) = playerStates.getOrPut(player.uuid, ::CtfPlayerState)
 
     internal fun sideOf(player: ServerPlayer) = when (player.team) {
         redTeam -> TeamSide.RED
         blueTeam -> TeamSide.BLUE
         else -> null
     }
-
-    internal fun applyAttackSpeed(player: ServerPlayer) {
-        player.getAttribute(Attributes.ATTACK_SPEED)?.baseValue = if (options.pvpVersion.value) 100000.0 else 4.0
-    }
-
-    internal fun applyGear(player: ServerPlayer) {
-        val state = state(player)
-        if (sideOf(player) == null) return
-        applyArmor(player)
-        if (options.wizardBattle.value) {
-            wizardMode.giveScrolls(player, state)
-        } else {
-            player.inventory.setItem(0, CtfItems.swordStack(this, player))
-            player.inventory.setItem(1, CtfItems.bowStack(this, player))
-            player.inventory.setItem(2, if (state.hasShears) CtfItems.shearsStack(this) else ItemStack.EMPTY)
-            player.inventory.setItem(3, if (state.hasAxe) CtfItems.axeStack(this) else ItemStack.EMPTY)
-            onInventoryChanged(player)
-        }
-    }
-
-    internal fun applyArmor(player: ServerPlayer) {
-        if (sideOf(player) == null) return
-        val carrying = flags.carryingFlagType(player)
-        for (slot in listOf(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)) {
-            if (slot == EquipmentSlot.HEAD && carrying != null) {
-                player.setItemSlot(slot, CtfItems.flagItemStack(carrying))
-            } else {
-                player.setItemSlot(slot, CtfItems.armorStack(this, player, slot))
-            }
-        }
-        onInventoryChanged(player)
-    }
-
-    internal fun updateSword(player: ServerPlayer) {
-        removeItems(player) { CtfItems.isMeleeItem(it) }
-        giveItem(player, CtfItems.swordStack(this, player))
-    }
-
-    internal fun updateBow(player: ServerPlayer) {
-        removeItems(player) { it.item == Items.BOW }
-        giveItem(player, CtfItems.bowStack(this, player))
-    }
-
-    private fun removeItems(player: ServerPlayer, predicate: (ItemStack) -> Boolean) {
-        player.inventory.clearOrCountMatchingItems(predicate, false, -1, player.inventoryMenu.getCraftSlots())
-        onInventoryChanged(player)
-    }
-
-    internal fun giveItem(player: ServerPlayer, stack: ItemStack) {
-        if (stack.isEmpty) return
-        player.inventory.placeItemBackInInventory(stack, Prediction.SERVER_ONLY)
-        onInventoryChanged(player)
-    }
-
-    internal fun countItem(player: ServerPlayer, id: String) =
-        player.inventory.clearOrCountMatchingItems({ CtfItems.customItemId(it) == id }, true, Int.MAX_VALUE, player.inventoryMenu.getCraftSlots())
 
     internal fun playSound(pos: BlockPos, sound: Holder<SoundEvent>, volume: Float = 1.0f, pitch: Float = 1.0f) {
         playSound(pos, sound.value(), volume, pitch)
@@ -373,11 +302,32 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
         score.set(score.get() + delta)
     }
 
-    private fun checkDeathPlane() {
+    internal fun inBounds(pos: BlockPos): Boolean {
+        val bounds = mapManager.boundingBox ?: return false
+        return pos.x in bounds.minX()..bounds.maxX() &&
+            pos.y in bounds.minY()..bounds.maxY() &&
+            pos.z in bounds.minZ()..bounds.maxZ()
+    }
+
+    private fun checkOutOfBounds() {
         val deathPlaneY = options.selectedMap.deathPlaneY
         for (player in playerManager.players.toList()) {
             if (player.isSpectator || player.isDeadOrDying) continue
-            if (player.y < deathPlaneY) player.kill(level)
+            if (player.y < deathPlaneY || player.y >= OUT_OF_BOUNDS_Y) player.kill(level)
+        }
+    }
+
+    private fun clearSpawnArea(center: BlockPos) {
+        for (x in center.x - 1..center.x + 1) {
+            for (y in center.y..center.y + 2) {
+                for (z in center.z - 1..center.z + 1) {
+                    val pos = BlockPos(x, y, z)
+                    val state = level.getBlockState(pos)
+                    if (state.`is`(BlockTags.WOOL) || state.block == Blocks.WARPED_PLANKS || state.block == Blocks.CRIMSON_PLANKS) {
+                        level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL)
+                    }
+                }
+            }
         }
     }
 
@@ -448,6 +398,13 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
         override val options = CtfOptions()
         override val timeLimit get() = options.timeLimit.value
         override val respawnDelay = 5 * 20
+        internal const val OUT_OF_BOUNDS_Y = 150.0
+
+        fun isTeamWool(state: BlockState) =
+            state.block == Blocks.WOOL.red || state.block == Blocks.WOOL.blue
+
+        fun isBreakableBlock(state: BlockState) =
+            isTeamWool(state) || state.block == Blocks.WARPED_PLANKS || state.block == Blocks.CRIMSON_PLANKS
 
         override fun create(server: MinecraftServer) = Ctf(server)
     }

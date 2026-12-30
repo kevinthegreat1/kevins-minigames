@@ -4,6 +4,7 @@ import com.kevinthegreat.kevinsminigames.KevinsMinigames
 import com.kevinthegreat.kevinsminigames.options.MapOptions
 import net.minecraft.core.BlockPos
 import net.minecraft.world.phys.Vec3
+import kotlin.math.atan2
 
 internal data class CtfMap(
     val slug: String,
@@ -25,6 +26,14 @@ internal data class CtfMap(
         FlagType.AQUA -> aquaHome
         FlagType.LIGHT_PURPLE -> magentaHome
         FlagType.YELLOW -> yellowHome
+    }
+
+    fun spawnYaw(spawn: BlockPos): Float {
+        val centerX = (blueSpawn.x + redSpawn.x) / 2.0
+        val centerZ = (blueSpawn.z + redSpawn.z) / 2.0
+        val dx = centerX - (spawn.x + 0.5)
+        val dz = centerZ - (spawn.z + 0.5)
+        return Math.toDegrees(atan2(dz, dx)).toFloat() - 90f
     }
 }
 

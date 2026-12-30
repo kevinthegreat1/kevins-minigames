@@ -9,6 +9,7 @@ import net.fabricmc.api.ModInitializer
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
@@ -51,7 +52,7 @@ object KevinsMinigames : ModInitializer {
 		minigames.values.filterIsInstance<MinigameOptions<*>>().forEach(::checkOptions)
 
 		ServerLifecycleEvents.SERVER_STARTED.register { server ->
-			server.gameRules.set(GameRules.KEEP_INVENTORY, false, server)
+			server.gameRules.set(GameRules.KEEP_INVENTORY, true, server)
 			server.gameRules.set(GameRules.IMMEDIATE_RESPAWN, true, server)
 			minigameManagers[server] = MinigameManager(server)
 		}
@@ -76,6 +77,10 @@ object KevinsMinigames : ModInitializer {
 		AttackEntityCallback.EVENT.register { player, level, hand, entity, _ ->
 			if (player !is ServerPlayer) return@register InteractionResult.PASS
 			minigameManagers[level.server]?.getMinigameOf(player)?.onAttackEntity(player, entity, hand) ?: InteractionResult.PASS
+		}
+		AttackBlockCallback.EVENT.register { player, level, _, pos, direction ->
+			if (player !is ServerPlayer) return@register InteractionResult.PASS
+			minigameManagers[level.server]?.getMinigameOf(player)?.onAttackBlock(player, pos, direction) ?: InteractionResult.PASS
 		}
 		PlayerBlockBreakEvents.BEFORE.register { level, player, pos, state, _ ->
 			if (player !is ServerPlayer) return@register true
