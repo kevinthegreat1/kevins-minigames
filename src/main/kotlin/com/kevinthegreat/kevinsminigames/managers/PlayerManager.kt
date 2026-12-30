@@ -14,7 +14,7 @@ import net.minecraft.world.level.GameType
 import net.minecraft.world.level.storage.LevelData
 import net.minecraft.world.scores.PlayerTeam
 
-class PlayerManager(private val minigame: Minigame<*>, private val scoreboardManager: ScoreboardManager) {
+class PlayerManager(private val minigame: Minigame, private val scoreboardManager: ScoreboardManager) {
     internal val players = mutableSetOf<ServerPlayer>()
 
     internal fun addPlayer(player: ServerPlayer): Boolean {

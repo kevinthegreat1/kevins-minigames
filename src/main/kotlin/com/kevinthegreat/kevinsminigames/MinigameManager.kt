@@ -1,5 +1,6 @@
 package com.kevinthegreat.kevinsminigames
 
+import com.kevinthegreat.kevinsminigames.games.AbstractMinigame
 import com.kevinthegreat.kevinsminigames.games.Minigame
 import com.kevinthegreat.kevinsminigames.utils.MinigameEndResult
 import com.kevinthegreat.kevinsminigames.utils.MinigameJoinResult
@@ -10,7 +11,7 @@ import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.scores.PlayerTeam
 
 class MinigameManager(val server: MinecraftServer) {
-    private val games = mutableMapOf<MinigameType, Minigame<*>>()
+    private val games = mutableMapOf<MinigameType, AbstractMinigame<*>>()
 
     fun getMinigame(minigame: MinigameType) = games[minigame]
     fun getMinigameOrCreate(minigame: MinigameType) = games.getOrPut(minigame) { minigame.create(server) }
@@ -25,7 +26,7 @@ class MinigameManager(val server: MinecraftServer) {
         .map { it.removePlayer(player) }
         .any()
 
-    fun joinTeam(minigame: Minigame<*>, player: ServerPlayer, team: PlayerTeam): Boolean {
+    fun joinTeam(minigame: Minigame, player: ServerPlayer, team: PlayerTeam): Boolean {
         if (!minigame.teams.containsKey(team)) return false
 
         minigame.joinTeam(player, team)
@@ -42,12 +43,12 @@ class MinigameManager(val server: MinecraftServer) {
         .also { KevinsMinigames.info("Attempted to start minigame '${minigame.name}' with result '$it'.") }
 
     internal fun tick(level: ServerLevel) = games.values.filter { it.level == level }
-        .filter(Minigame<*>::tickInternal)
+        .filter(AbstractMinigame<*>::tickInternal)
         .forEach(::restart)
 
     fun end(minigame: MinigameType, force: Boolean = false) = end(getMinigame(minigame), force)
 
-    fun end(minigame: Minigame<*>?, force: Boolean = false): MinigameEndResult {
+    fun end(minigame: AbstractMinigame<*>?, force: Boolean = false): MinigameEndResult {
         val endResult = minigame?.requestEnd(force) ?: return MinigameEndResult.NOT_STARTED
 
         if (endResult == MinigameEndResult.SUCCESS && force) {
@@ -63,7 +64,7 @@ class MinigameManager(val server: MinecraftServer) {
         games.values.toList().forEach { end(it, force) }
     }
 
-    private fun restart(minigame: Minigame<*>) {
+    private fun restart(minigame: AbstractMinigame<*>) {
         val type = minigame.type
         val players = minigame.finishEnding()
         games.remove(type)

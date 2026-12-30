@@ -135,7 +135,7 @@ object MinigameCommands {
         return KevinsMinigames.minigames[id] ?: throw ERROR_MINIGAME_ARG.create(id)
     }
 
-    private fun getMinigameOfSource(context: CommandContext<*>): Minigame<*> {
+    private fun getMinigameOfSource(context: CommandContext<*>): Minigame {
         val player = getPlayer(context)
         return getManager(context).getMinigameOf(player) ?: throw ERROR_MINIGAME_OF_SOURCE.create()
     }

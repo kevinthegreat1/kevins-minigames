@@ -18,7 +18,7 @@ import net.minecraft.server.level.ServerPlayer
 import java.util.*
 
 abstract class GameWithOptions<out T : MinigameOptions<*>>(type: T, server: MinecraftServer) :
-    Minigame<T>(type, server) {
+    AbstractMinigame<T>(type, server) {
     private val optionKeys by lazy {
         IdentityHashMap<Option<*>, String>().also {
             type.options.accept { option, path -> it[option] = path }

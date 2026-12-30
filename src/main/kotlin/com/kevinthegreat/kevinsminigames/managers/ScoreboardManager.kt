@@ -11,7 +11,7 @@ import net.minecraft.world.scores.TeamColor
 import net.minecraft.world.scores.criteria.ObjectiveCriteria
 import java.util.*
 
-class ScoreboardManager(private val minigame: Minigame<*>) {
+class ScoreboardManager(private val minigame: Minigame) {
 
     internal fun addTeam(name: String, color: TeamColor) =
         minigame.server.scoreboard.addPlayerTeam("${minigame.type.id.namespace}_${minigame.type.id.path}_$name")

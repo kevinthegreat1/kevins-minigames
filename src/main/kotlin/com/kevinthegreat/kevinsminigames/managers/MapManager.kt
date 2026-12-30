@@ -16,7 +16,7 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings
 import net.minecraft.world.phys.AABB
 
-class MapManager(private val minigame: Minigame<*>) {
+class MapManager(private val minigame: Minigame) {
     var lobbyBoundingBox: BoundingBox? = null
         private set
     var boundingBox: BoundingBox? = null

@@ -1,6 +1,6 @@
 package com.kevinthegreat.kevinsminigames
 
-import com.kevinthegreat.kevinsminigames.games.Minigame
+import com.kevinthegreat.kevinsminigames.games.AbstractMinigame
 import net.minecraft.resources.Identifier
 import net.minecraft.server.MinecraftServer
 import net.minecraft.world.level.GameType
@@ -19,5 +19,5 @@ interface MinigameType {
     val respawnDelay get() = 5 * 20
     val endDelay get() = 10 * 20
 
-    fun create(server: MinecraftServer): Minigame<*>
+    fun create(server: MinecraftServer): AbstractMinigame<*>
 }

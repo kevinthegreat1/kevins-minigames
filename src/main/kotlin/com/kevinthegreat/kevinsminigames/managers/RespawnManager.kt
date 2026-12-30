@@ -10,7 +10,7 @@ import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.level.GameType
 
 class RespawnManager(
-    private val minigame: Minigame<*>,
+    private val minigame: Minigame,
     private val playerManager: PlayerManager,
     private val eliminationManager: EliminationManager,
 ) {

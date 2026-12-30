@@ -11,7 +11,7 @@ import net.minecraft.resources.Identifier
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.SimpleMenuProvider
 
-class ShopManager(private val minigame: Minigame<*>) {
+class ShopManager(private val minigame: Minigame) {
     fun getShop(id: Identifier) = minigame.shops[id]
 
     fun getOffer(shopId: Identifier, offerId: Identifier) = getShop(shopId)?.getOffer(offerId)

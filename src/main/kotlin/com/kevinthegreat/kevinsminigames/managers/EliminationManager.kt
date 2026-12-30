@@ -6,7 +6,7 @@ import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.level.GameType
 import java.util.UUID
 
-class EliminationManager(private val minigame: Minigame<*>, private val playerManager: PlayerManager) {
+class EliminationManager(private val minigame: Minigame, private val playerManager: PlayerManager) {
     private val eliminated = mutableSetOf<UUID>()
 
     fun isEliminated(player: ServerPlayer) = player.uuid in eliminated

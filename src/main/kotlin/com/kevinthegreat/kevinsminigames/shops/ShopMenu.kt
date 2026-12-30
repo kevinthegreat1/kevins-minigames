@@ -15,7 +15,7 @@ import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
 
 class ShopMenu(
-    private val minigame: Minigame<*>,
+    private val minigame: Minigame,
     private val shopManager: ShopManager,
     private val shop: Shop,
     private val player: ServerPlayer,
