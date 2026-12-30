@@ -40,11 +40,12 @@ class MapManager(private val minigame: Minigame) {
 
     internal fun prepareMap() {
         if (minigame !is GameWithMap) return
+        val map = minigame.map
         boundingBox = place(
-            minigame.mapTemplate,
-            minigame.mapOrigin,
-            minigame.mapRotation,
-            minigame.mapMirror,
+            map.template,
+            map.origin,
+            map.rotation,
+            map.mirror,
             boundingBox,
             "Map",
         )

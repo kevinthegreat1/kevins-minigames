@@ -13,8 +13,14 @@ import net.minecraft.network.chat.numbers.NumberFormat
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket
 import net.minecraft.resources.Identifier
 import net.minecraft.server.MinecraftServer
+import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.InteractionResult
 import net.minecraft.world.damagesource.DamageSource
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.level.GameType
 import net.minecraft.world.scores.Objective
 import net.minecraft.world.scores.PlayerTeam
@@ -29,7 +35,7 @@ abstract class AbstractMinigame<out T : MinigameType>(
 
     protected val mapManager = MapManager(this)
     protected val scoreboardManager = ScoreboardManager(this)
-    protected val playerManager = PlayerManager(this, scoreboardManager)
+    protected val playerManager = PlayerManager(this, scoreboardManager, ::onPlayerSpawn)
     protected val eliminationManager = EliminationManager(this, playerManager)
     protected val respawnManager = RespawnManager(this, playerManager, eliminationManager)
     protected val shopManager = ShopManager(this)
@@ -98,6 +104,8 @@ abstract class AbstractMinigame<out T : MinigameType>(
         sendTitle(playerManager.players, Component.literal("Starting ${type.name}"), ::ClientboundSetTitleTextPacket)
     }
 
+    protected open fun onPlayerSpawn(player: ServerPlayer) {}
+
     internal fun onDeath(victim: ServerPlayer, source: DamageSource) {
         if (!started || this !is PvpGame) return
         val killer = (source.entity as? ServerPlayer ?: victim.killCredit as? ServerPlayer)
@@ -123,6 +131,16 @@ abstract class AbstractMinigame<out T : MinigameType>(
 
     protected open fun tick() {}
 
+    open fun onAttackEntity(player: ServerPlayer, entity: Entity, hand: InteractionHand): InteractionResult = InteractionResult.PASS
+
+    open fun onBlockBreak(player: ServerPlayer, pos: BlockPos, state: BlockState): Boolean = true
+
+    open fun onUseEntity(player: ServerPlayer, entity: Entity, hand: InteractionHand): InteractionResult = InteractionResult.PASS
+
+    open fun onUseBlock(player: ServerPlayer, pos: BlockPos, hand: InteractionHand, hitResult: BlockHitResult): InteractionResult = InteractionResult.PASS
+
+    open fun onUseItem(player: ServerPlayer, hand: InteractionHand): InteractionResult = InteractionResult.PASS
+
     override fun requestEnd(force: Boolean): MinigameEndResult {
         if (!started && !force) return MinigameEndResult.NOT_STARTED
 
@@ -145,9 +163,12 @@ abstract class AbstractMinigame<out T : MinigameType>(
     internal fun finishEnding() = playerManager.players.toList().also { cleanUp() }
 
     private fun cleanUp() {
+        onCleanUp()
         scoreboardManager.cleanUp()
         playerManager.cleanUp()
         eliminationManager.clear()
         respawnManager.clear()
     }
+
+    protected open fun onCleanUp() {}
 }

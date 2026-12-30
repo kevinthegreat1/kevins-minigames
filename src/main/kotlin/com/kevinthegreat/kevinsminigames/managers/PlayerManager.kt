@@ -14,7 +14,11 @@ import net.minecraft.world.level.GameType
 import net.minecraft.world.level.storage.LevelData
 import net.minecraft.world.scores.PlayerTeam
 
-class PlayerManager(private val minigame: Minigame, private val scoreboardManager: ScoreboardManager) {
+class PlayerManager(
+    private val minigame: Minigame,
+    private val scoreboardManager: ScoreboardManager,
+    private val onPlayerSpawn: (ServerPlayer) -> Unit = {},
+) {
     internal val players = mutableSetOf<ServerPlayer>()
 
     internal fun addPlayer(player: ServerPlayer): Boolean {
@@ -88,6 +92,7 @@ class PlayerManager(private val minigame: Minigame, private val scoreboardManage
         player.setGameMode(minigame.type.gameMode)
         player.health = player.maxHealth
         teleportToSpawn(player, team.spawn)
+        onPlayerSpawn(player)
     }
 
     private fun teleportToSpawn(player: ServerPlayer, spawn: SpawnOptions, transform: (BlockPos) -> BlockPos = { it }) {

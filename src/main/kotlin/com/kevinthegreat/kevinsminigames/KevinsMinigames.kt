@@ -8,11 +8,17 @@ import net.fabricmc.api.ModInitializer
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents
+import net.fabricmc.fabric.api.event.player.UseBlockCallback
+import net.fabricmc.fabric.api.event.player.UseEntityCallback
+import net.fabricmc.fabric.api.event.player.UseItemCallback
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
 import net.minecraft.resources.Identifier
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.InteractionResult
 import net.minecraft.world.level.gamerules.GameRules
 import org.slf4j.LoggerFactory
 
@@ -63,6 +69,26 @@ object KevinsMinigames : ModInitializer {
 		}
 		ServerPlayerEvents.AFTER_RESPAWN.register { oldPlayer, newPlayer, alive ->
 			minigameManagers[newPlayer.level().server]?.onRespawn(oldPlayer, newPlayer, alive)
+		}
+		AttackEntityCallback.EVENT.register { player, level, hand, entity, _ ->
+			if (player !is ServerPlayer) return@register InteractionResult.PASS
+			minigameManagers[level.server]?.getMinigameOf(player)?.onAttackEntity(player, entity, hand) ?: InteractionResult.PASS
+		}
+		PlayerBlockBreakEvents.BEFORE.register { level, player, pos, state, _ ->
+			if (player !is ServerPlayer) return@register true
+			minigameManagers[level.server]?.getMinigameOf(player)?.onBlockBreak(player, pos, state) ?: true
+		}
+		UseEntityCallback.EVENT.register { player, level, hand, entity, _ ->
+			if (player !is ServerPlayer) return@register InteractionResult.PASS
+			minigameManagers[level.server]?.getMinigameOf(player)?.onUseEntity(player, entity, hand) ?: InteractionResult.PASS
+		}
+		UseBlockCallback.EVENT.register { player, level, hand, hitResult ->
+			if (player !is ServerPlayer) return@register InteractionResult.PASS
+			minigameManagers[level.server]?.getMinigameOf(player)?.onUseBlock(player, hitResult.blockPos, hand, hitResult) ?: InteractionResult.PASS
+		}
+		UseItemCallback.EVENT.register { player, level, hand ->
+			if (player !is ServerPlayer) return@register InteractionResult.PASS
+			minigameManagers[level.server]?.getMinigameOf(player)?.onUseItem(player, hand) ?: InteractionResult.PASS
 		}
 	}
 
