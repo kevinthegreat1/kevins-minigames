@@ -17,6 +17,7 @@ import net.minecraft.world.scores.PlayerTeam
 class PlayerManager(
     private val minigame: Minigame,
     private val scoreboardManager: ScoreboardManager,
+    private val onPlayerConfigure: (ServerPlayer) -> Unit = {},
     private val onPlayerSpawn: (ServerPlayer) -> Unit = {},
 ) {
     internal val players = mutableSetOf<ServerPlayer>()
@@ -43,6 +44,9 @@ class PlayerManager(
             minigame.server.scoreboard.removePlayerFromTeam(player.scoreboardName)
         }
         scoreboardManager.resetScores(player)
+        clearInventory(player)
+        player.removeAllEffects()
+        onInventoryChanged(player)
         if (player.isSpectator) player.setGameMode(minigame.type.gameMode)
 
         return true
@@ -80,6 +84,7 @@ class PlayerManager(
 
     internal fun configurePlayer(player: ServerPlayer) {
         scoreboardManager.initScores(player)
+        onPlayerConfigure(player)
         configurePlayerOnSpawn(player)
     }
 
@@ -104,6 +109,11 @@ class PlayerManager(
     }
 
     internal fun cleanUp() {
+        players.forEach { player ->
+            clearInventory(player)
+            player.removeAllEffects()
+            onInventoryChanged(player)
+        }
         players.filter { it.isSpectator }.forEach { it.setGameMode(minigame.type.gameMode) }
         players.clear()
     }

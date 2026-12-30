@@ -1,5 +1,6 @@
 package com.kevinthegreat.kevinsminigames
 
+import com.kevinthegreat.kevinsminigames.games.impl.ctf.Ctf
 import com.kevinthegreat.kevinsminigames.games.impl.PvpGame
 import com.kevinthegreat.kevinsminigames.games.impl.Spleef
 import com.kevinthegreat.kevinsminigames.games.impl.TestGame
@@ -30,6 +31,7 @@ object KevinsMinigames : ModInitializer {
 		TestGame,
 		PvpGame,
 		Spleef,
+		Ctf,
 	).associateBy { it.id }.toMutableMap()
 	private val minigameManagers = mutableMapOf<MinecraftServer, MinigameManager>()
 
@@ -70,6 +72,7 @@ object KevinsMinigames : ModInitializer {
 		ServerPlayerEvents.AFTER_RESPAWN.register { oldPlayer, newPlayer, alive ->
 			minigameManagers[newPlayer.level().server]?.onRespawn(oldPlayer, newPlayer, alive)
 		}
+
 		AttackEntityCallback.EVENT.register { player, level, hand, entity, _ ->
 			if (player !is ServerPlayer) return@register InteractionResult.PASS
 			minigameManagers[level.server]?.getMinigameOf(player)?.onAttackEntity(player, entity, hand) ?: InteractionResult.PASS

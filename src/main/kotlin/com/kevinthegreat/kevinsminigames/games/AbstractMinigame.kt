@@ -33,12 +33,12 @@ abstract class AbstractMinigame<out T : MinigameType>(
 ) : Minigame {
     override val level = server.getLevel(type.dimension) ?: throw IllegalStateException("Level ${type.dimension} not found")
 
-    protected val mapManager = MapManager(this)
-    protected val scoreboardManager = ScoreboardManager(this)
-    protected val playerManager = PlayerManager(this, scoreboardManager, ::onPlayerSpawn)
-    protected val eliminationManager = EliminationManager(this, playerManager)
-    protected val respawnManager = RespawnManager(this, playerManager, eliminationManager)
-    protected val shopManager = ShopManager(this)
+    val mapManager = MapManager(this)
+    val scoreboardManager = ScoreboardManager(this)
+    val playerManager = PlayerManager(this, scoreboardManager, ::onPlayerConfigure, ::onPlayerSpawn)
+    val eliminationManager = EliminationManager(this, playerManager)
+    val respawnManager = RespawnManager(this, playerManager, eliminationManager)
+    val shopManager = ShopManager(this)
 
     override val teams: Map<PlayerTeam, TeamOptions> = emptyMap()
     override val defaultTeamOptions = TeamOptions()
@@ -103,6 +103,8 @@ abstract class AbstractMinigame<out T : MinigameType>(
     protected open fun onStart() {
         sendTitle(playerManager.players, Component.literal("Starting ${type.name}"), ::ClientboundSetTitleTextPacket)
     }
+
+    protected open fun onPlayerConfigure(player: ServerPlayer) {}
 
     protected open fun onPlayerSpawn(player: ServerPlayer) {}
 

@@ -1,0 +1,308 @@
+package com.kevinthegreat.kevinsminigames.games.impl.ctf
+
+import com.kevinthegreat.kevinsminigames.utils.onInventoryChanged
+import net.minecraft.ChatFormatting
+import net.minecraft.core.component.DataComponents
+import net.minecraft.core.registries.Registries
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.network.chat.Component
+import net.minecraft.resources.ResourceKey
+import net.minecraft.server.MinecraftServer
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.util.Unit
+import net.minecraft.sounds.SoundEvents
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.InteractionResult
+import net.minecraft.world.effect.MobEffects
+import net.minecraft.world.entity.EquipmentSlot
+import net.minecraft.world.item.DyeColor
+import net.minecraft.world.item.Item
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
+import net.minecraft.world.item.component.CustomData
+import net.minecraft.world.item.component.DyedItemColor
+import net.minecraft.world.item.component.ItemLore
+import net.minecraft.world.item.enchantment.Enchantment
+import net.minecraft.world.item.enchantment.Enchantments
+import net.minecraft.world.item.enchantment.ItemEnchantments
+import net.minecraft.world.level.block.Blocks
+import kotlin.math.max
+
+internal data class CtfPlayerState(
+    var armorLevel: Int = 0,
+    var meleeLevel: Int = 0,
+    var armorEnchantLevel: Int = 0,
+    var meleeEnchantLevel: Int = 0,
+    var rangedEnchantLevel: Int = 0,
+    var hasShears: Boolean = false,
+    var hasAxe: Boolean = false,
+    var kills: Int = 0,
+    var scrolls: List<String> = emptyList(),
+)
+
+internal object CtfItems {
+    private const val CUSTOM_ITEM_KEY = "ctf_item"
+    const val ITEM_WOOL = "wool"
+    const val ITEM_PLANKS = "planks"
+    const val ITEM_FLAG = "flag"
+    const val ITEM_SHEARS = "shears"
+    const val ITEM_AXE = "axe"
+    const val ITEM_SPEED_POTION = "speed_potion"
+    const val ITEM_INVIS_POTION = "invis_potion"
+    const val ITEM_GRAVITY_POTION = "gravity_potion"
+    const val ITEM_KNOCKBACK_POTION = "knockback_potion"
+    const val ITEM_HONEY = "honey"
+    const val ITEM_LAUNCH_FEATHER = "launch_feather"
+    const val ITEM_SMOKE_BOMB = "smoke_bomb"
+    const val ITEM_WOOL_BOMB = "wool_bomb"
+    const val ITEM_FLAMETHROWER = "flamethrower"
+    const val ITEM_ZOMBIE_SNOWBALL = "zombie_snowball"
+    const val ITEM_MEGA_ZOMBIE_SNOWBALL = "mega_zombie_snowball"
+    const val ITEM_TNT = "tnt"
+    const val ITEM_TRAP_KIT = "trap_kit"
+    const val ITEM_LUCKY_BLOCK = "lucky_block"
+    const val ITEM_SCROLL_FIREBALL = "scroll_fireball"
+    const val ITEM_SCROLL_FROST = "scroll_frost"
+    const val ITEM_SCROLL_MAGIC = "scroll_magic"
+    const val ITEM_SCROLL_SHIELD = "scroll_shield"
+    const val ITEM_SCROLL_BLINK = "scroll_blink"
+
+    fun customItemId(stack: ItemStack) =
+        stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.getString(CUSTOM_ITEM_KEY)?.orElse(null)
+
+    fun setCustomItem(stack: ItemStack, id: String) {
+        val tag = CompoundTag().apply { putString(CUSTOM_ITEM_KEY, id) }
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag))
+    }
+
+    fun customStack(item: Item, id: String, name: String, count: Int = 1, maxStack: Int? = null) =
+        ItemStack(item, count).apply {
+            set(DataComponents.ITEM_NAME, Component.literal(name).withStyle(ChatFormatting.YELLOW))
+            setCustomItem(this, id)
+            if (maxStack != null) set(DataComponents.MAX_STACK_SIZE, maxStack)
+            if (item == Items.FEATHER || item == Items.TRIPWIRE_HOOK || item == Items.FIREWORK_STAR || item == Items.FIRE_CHARGE) {
+                set(DataComponents.LORE, ItemLore(listOf(Component.literal("Use to activate").withStyle(ChatFormatting.GRAY))))
+            }
+        }
+
+    fun potionStack(id: String, name: String) = customStack(Items.POTION, id, name, 1, 3)
+    fun trapKitStack(count: Int) = customStack(Items.TRIPWIRE_HOOK, ITEM_TRAP_KIT, "Trap Kit", count, 4)
+    fun flamethrowerStack(count: Int) = customStack(Items.FIRE_CHARGE, ITEM_FLAMETHROWER, "Flamethrower", count, 90)
+    fun luckyBlockStack() = customStack(Items.PLAYER_HEAD, ITEM_LUCKY_BLOCK, "Lucky Block", 1, 1)
+
+    fun scrollStack(id: String): ItemStack {
+        val name = when (id) {
+            ITEM_SCROLL_FIREBALL -> "Fireball Scroll"
+            ITEM_SCROLL_FROST -> "Frost Ray Scroll"
+            ITEM_SCROLL_MAGIC -> "Magic Missile Scroll"
+            ITEM_SCROLL_SHIELD -> "Shield Scroll"
+            ITEM_SCROLL_BLINK -> "Blink Scroll"
+            else -> "Scroll"
+        }
+        return customStack(Items.PAPER, id, name, 1, 1)
+    }
+
+    fun randomScrolls() = listOf(
+        ITEM_SCROLL_FIREBALL, ITEM_SCROLL_FROST, ITEM_SCROLL_MAGIC, ITEM_SCROLL_SHIELD, ITEM_SCROLL_BLINK,
+    ).shuffled()
+
+    fun flagItemStack(type: FlagType) = ItemStack(type.woolItem).apply {
+        set(DataComponents.ITEM_NAME, Component.literal(type.displayName).withStyle(type.color))
+        setCustomItem(this, ITEM_FLAG)
+    }
+
+    fun teamWoolStack(side: TeamSide?, count: Int): ItemStack {
+        val actualSide = side ?: TeamSide.BLUE
+        val color = if (actualSide == TeamSide.BLUE) DyeColor.BLUE else DyeColor.RED
+        return ItemStack(Blocks.WOOL.pick(color).asItem(), count).apply {
+            setCustomItem(this, ITEM_WOOL)
+        }
+    }
+
+    fun teamPlanksStack(side: TeamSide?, count: Int): ItemStack {
+        val actualSide = side ?: TeamSide.BLUE
+        val block = if (actualSide == TeamSide.BLUE) Blocks.WARPED_PLANKS else Blocks.CRIMSON_PLANKS
+        return ItemStack(block.asItem(), count).apply {
+            set(DataComponents.ITEM_NAME, Component.literal("${actualSide.displayName} Planks").withStyle(ChatFormatting.GRAY))
+            setCustomItem(this, ITEM_PLANKS)
+        }
+    }
+
+    fun addEnchantment(server: MinecraftServer, stack: ItemStack, key: ResourceKey<Enchantment>, level: Int) {
+        val holder = server.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(key).orElse(null) ?: return
+        val mutable = ItemEnchantments.Mutable(ItemEnchantments.EMPTY)
+        mutable.set(holder, level)
+        stack.set(DataComponents.ENCHANTMENTS, mutable.toImmutable())
+    }
+
+    fun armorStack(game: Ctf, player: ServerPlayer, slot: EquipmentSlot): ItemStack {
+        val state = game.state(player)
+        val side = game.sideOf(player) ?: TeamSide.BLUE
+        val item = when (slot) {
+            EquipmentSlot.HEAD -> Items.LEATHER_HELMET
+            EquipmentSlot.CHEST -> Items.LEATHER_CHESTPLATE
+            EquipmentSlot.LEGS -> when (state.armorLevel) {
+                0 -> Items.LEATHER_LEGGINGS
+                1 -> Items.CHAINMAIL_LEGGINGS
+                2 -> Items.IRON_LEGGINGS
+                3 -> Items.DIAMOND_LEGGINGS
+                else -> Items.NETHERITE_LEGGINGS
+            }
+            EquipmentSlot.FEET -> when (state.armorLevel) {
+                0 -> Items.LEATHER_BOOTS
+                1 -> Items.CHAINMAIL_BOOTS
+                2 -> Items.IRON_BOOTS
+                3 -> Items.DIAMOND_BOOTS
+                else -> Items.NETHERITE_BOOTS
+            }
+            else -> Items.AIR
+        }
+        return ItemStack(item).apply {
+            val flavorName = when (item) {
+                Items.LEATHER_BOOTS -> "Leather Sandals"
+                Items.IRON_BOOTS -> "Iron Flip Flops"
+                Items.NETHERITE_BOOTS -> "Netherite Heels"
+                else -> null
+            }
+            if (flavorName != null) set(DataComponents.ITEM_NAME, Component.literal(flavorName).withStyle(ChatFormatting.GRAY))
+            set(DataComponents.UNBREAKABLE, Unit.INSTANCE)
+            if (state.armorEnchantLevel > 0) {
+                addEnchantment(game.server, this, Enchantments.PROTECTION, state.armorEnchantLevel)
+            }
+            if (item == Items.LEATHER_HELMET || item == Items.LEATHER_CHESTPLATE || item == Items.LEATHER_LEGGINGS || item == Items.LEATHER_BOOTS) {
+                set(DataComponents.DYED_COLOR, DyedItemColor(if (side == TeamSide.RED) 0xD10000 else 0x1E6FD1))
+            }
+        }
+    }
+
+    fun swordStack(game: Ctf, player: ServerPlayer): ItemStack {
+        val state = game.state(player)
+        val item = when (state.meleeLevel) {
+            0 -> Items.WOODEN_SWORD
+            1 -> Items.STONE_SWORD
+            2 -> Items.IRON_SWORD
+            3 -> Items.DIAMOND_SWORD
+            else -> Items.NETHERITE_SWORD
+        }
+        return ItemStack(item).apply {
+            set(DataComponents.UNBREAKABLE, Unit.INSTANCE)
+            if (state.meleeEnchantLevel > 0) addEnchantment(game.server, this, Enchantments.SHARPNESS, state.meleeEnchantLevel)
+        }
+    }
+
+    fun bowStack(game: Ctf, player: ServerPlayer): ItemStack {
+        val state = game.state(player)
+        return ItemStack(Items.BOW).apply {
+            set(DataComponents.UNBREAKABLE, Unit.INSTANCE)
+            if (state.rangedEnchantLevel > 0) addEnchantment(game.server, this, Enchantments.POWER, state.rangedEnchantLevel)
+        }
+    }
+
+    fun shearsStack(game: Ctf) = ItemStack(Items.SHEARS).apply {
+        set(DataComponents.UNBREAKABLE, Unit.INSTANCE)
+        addEnchantment(game.server, this, Enchantments.EFFICIENCY, 4)
+        setCustomItem(this, ITEM_SHEARS)
+    }
+
+    fun axeStack(game: Ctf) = ItemStack(Items.STONE_AXE).apply {
+        set(DataComponents.UNBREAKABLE, Unit.INSTANCE)
+        setCustomItem(this, ITEM_AXE)
+    }
+
+    fun buildItemId(stack: ItemStack): String? {
+        val customId = customItemId(stack)
+        return when {
+            customId == ITEM_WOOL || stack.item == Blocks.WOOL.blue.asItem() || stack.item == Blocks.WOOL.red.asItem() -> ITEM_WOOL
+            customId == ITEM_PLANKS || stack.item == Blocks.WARPED_PLANKS.asItem() || stack.item == Blocks.CRIMSON_PLANKS.asItem() -> ITEM_PLANKS
+            else -> null
+        }
+    }
+
+    fun handleUse(game: Ctf, player: ServerPlayer, hand: InteractionHand, stack: ItemStack): InteractionResult {
+        val itemId = customItemId(stack) ?: return InteractionResult.PASS
+        return when (itemId) {
+            ITEM_SPEED_POTION, ITEM_INVIS_POTION, ITEM_GRAVITY_POTION, ITEM_KNOCKBACK_POTION -> {
+                consumePotion(game, player, stack, itemId)
+                InteractionResult.SUCCESS
+            }
+            ITEM_HONEY -> {
+                player.removeEffect(MobEffects.BLINDNESS)
+                player.removeEffect(MobEffects.POISON)
+                player.removeEffect(MobEffects.WEAKNESS)
+                consumeOne(player, hand)
+                InteractionResult.SUCCESS
+            }
+            ITEM_LAUNCH_FEATHER -> {
+                val look = player.lookAngle
+                player.deltaMovement = player.deltaMovement.add(look.x * 2.0, max(0.35, look.y * 2.0 + 0.35), look.z * 2.0)
+                game.playSound(player.blockPosition(), SoundEvents.BUNDLE_DROP_CONTENTS, 1.0f, 2.0f)
+                consumeOne(player, hand)
+                InteractionResult.SUCCESS
+            }
+            ITEM_SMOKE_BOMB -> {
+                game.combat.launchProjectile(player, ProjectileKind.SMOKE_BOMB, 1.25, 45)
+                consumeOne(player, hand)
+                InteractionResult.SUCCESS
+            }
+            ITEM_WOOL_BOMB -> {
+                game.combat.launchProjectile(player, ProjectileKind.WOOL_BOMB, 1.3, 100)
+                consumeOne(player, hand)
+                InteractionResult.SUCCESS
+            }
+            ITEM_FLAMETHROWER -> {
+                game.combat.launchProjectile(player, ProjectileKind.FLAMETHROWER, 1.3, 10)
+                consumeOne(player, hand)
+                InteractionResult.SUCCESS
+            }
+            ITEM_ZOMBIE_SNOWBALL -> {
+                game.combat.launchProjectile(player, ProjectileKind.ZOMBIE_SNOWBALL, 1.3, 100)
+                consumeOne(player, hand)
+                InteractionResult.SUCCESS
+            }
+            ITEM_MEGA_ZOMBIE_SNOWBALL -> {
+                game.combat.launchProjectile(player, ProjectileKind.MEGA_ZOMBIE_SNOWBALL, 1.3, 100)
+                consumeOne(player, hand)
+                InteractionResult.SUCCESS
+            }
+            ITEM_TNT -> {
+                val target = player.position().add(player.lookAngle.scale(2.0))
+                game.combat.spawnTimedExplosion(player, target)
+                consumeOne(player, hand)
+                InteractionResult.SUCCESS
+            }
+            ITEM_TRAP_KIT -> {
+                game.combat.placeTrap(player)
+                consumeOne(player, hand)
+                InteractionResult.SUCCESS
+            }
+            ITEM_LUCKY_BLOCK -> {
+                consumeOne(player, hand)
+                game.modifiers.useLuckyBlock(player)
+                InteractionResult.SUCCESS
+            }
+            ITEM_SCROLL_FIREBALL, ITEM_SCROLL_FROST, ITEM_SCROLL_MAGIC, ITEM_SCROLL_SHIELD, ITEM_SCROLL_BLINK ->
+                game.wizardMode.handleUse(player, itemId)
+            else -> InteractionResult.FAIL
+        }
+    }
+
+    private fun consumePotion(game: Ctf, player: ServerPlayer, stack: ItemStack, id: String) {
+        when (id) {
+            ITEM_SPEED_POTION -> game.addEffect(player, MobEffects.SPEED, 45 * 20, 1)
+            ITEM_INVIS_POTION -> game.addEffect(player, MobEffects.INVISIBILITY, 20 * 20, 0)
+            ITEM_GRAVITY_POTION -> {
+                game.addEffect(player, MobEffects.JUMP_BOOST, 30 * 20, 1)
+                game.addEffect(player, MobEffects.SLOW_FALLING, 30 * 20, 0)
+            }
+            ITEM_KNOCKBACK_POTION -> game.addEffect(player, MobEffects.RESISTANCE, 8 * 20, 2)
+        }
+        stack.shrink(1)
+        onInventoryChanged(player)
+    }
+
+    fun consumeOne(player: ServerPlayer, hand: InteractionHand) {
+        val stack = player.getItemInHand(hand)
+        if (!stack.isEmpty) stack.shrink(1)
+        onInventoryChanged(player)
+    }
+}
