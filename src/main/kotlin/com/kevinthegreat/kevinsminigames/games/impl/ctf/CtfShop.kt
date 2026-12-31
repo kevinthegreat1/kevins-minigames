@@ -171,10 +171,10 @@ internal object CtfShop {
         }
 
         offers += giveOffer(18, "wool", Items.WOOL.pick(DyeColor.WHITE), "Wool Block", 5, count = 32) {
-            CtfItems.teamWoolStack(game.sideOf(it), 32)
+            CtfItems.teamWoolStack(game, game.sideOf(it), 32)
         }
         offers += giveOffer(19, "wood", Items.BIRCH_PLANKS, "Wooden Planks", 10, count = 12) {
-            CtfItems.teamPlanksStack(game.sideOf(it), 12)
+            CtfItems.teamPlanksStack(game, game.sideOf(it), 12)
         }
         offers += giveOffer(21, "wind_charge", Items.WIND_CHARGE, "Wind Charge", 25, count = 3) {
             ItemStack(Items.WIND_CHARGE, 3)

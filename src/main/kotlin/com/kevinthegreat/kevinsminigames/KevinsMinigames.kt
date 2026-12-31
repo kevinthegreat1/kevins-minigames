@@ -54,6 +54,8 @@ object KevinsMinigames : ModInitializer {
 		ServerLifecycleEvents.SERVER_STARTED.register { server ->
 			server.gameRules.set(GameRules.KEEP_INVENTORY, true, server)
 			server.gameRules.set(GameRules.IMMEDIATE_RESPAWN, true, server)
+			server.gameRules.set(GameRules.BLOCK_DROPS, false, server)
+			server.gameRules.set(GameRules.ENTITY_DROPS, false, server)
 			minigameManagers[server] = MinigameManager(server)
 		}
 		ServerLifecycleEvents.SERVER_STOPPING.register { server ->

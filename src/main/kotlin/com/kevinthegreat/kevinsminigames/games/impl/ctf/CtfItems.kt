@@ -13,8 +13,8 @@ import net.minecraft.resources.Identifier
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
-import net.minecraft.util.Unit
 import net.minecraft.sounds.SoundEvents
+import net.minecraft.util.Unit
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.effect.MobEffects
@@ -22,11 +22,7 @@ import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.EquipmentSlotGroup
 import net.minecraft.world.entity.ai.attributes.AttributeModifier
 import net.minecraft.world.entity.ai.attributes.Attributes
-import net.minecraft.world.item.AdventureModePredicate
-import net.minecraft.world.item.DyeColor
-import net.minecraft.world.item.Item
-import net.minecraft.world.item.ItemStack
-import net.minecraft.world.item.Items
+import net.minecraft.world.item.*
 import net.minecraft.world.item.component.CustomData
 import net.minecraft.world.item.component.DyedItemColor
 import net.minecraft.world.item.component.ItemAttributeModifiers
@@ -126,14 +122,21 @@ internal object CtfItems {
         setCustomItem(this, ITEM_FLAG)
     }
 
-    fun teamWoolStack(side: TeamSide?, count: Int): ItemStack {
+    fun teamWoolStack(game: Ctf, side: TeamSide?, count: Int): ItemStack {
         val color = if ((side ?: TeamSide.BLUE) == TeamSide.BLUE) DyeColor.BLUE else DyeColor.RED
-        return ItemStack(Blocks.WOOL.pick(color).asItem(), count)
+        return ItemStack(Blocks.WOOL.pick(color).asItem(), count).apply { applyBuildComponents(game, this) }
     }
 
-    fun teamPlanksStack(side: TeamSide?, count: Int): ItemStack {
+    fun teamPlanksStack(game: Ctf, side: TeamSide?, count: Int): ItemStack {
         val block = if ((side ?: TeamSide.BLUE) == TeamSide.BLUE) Blocks.WARPED_PLANKS else Blocks.CRIMSON_PLANKS
-        return ItemStack(block.asItem(), count)
+        return ItemStack(block.asItem(), count).apply { applyBuildComponents(game, this) }
+    }
+
+    private val canPlaceOnAny = AdventureModePredicate(listOf(BlockPredicate.Builder.block().build()))
+
+    fun applyBuildComponents(game: Ctf, stack: ItemStack) {
+        stack.allowBreaking(game)
+        stack.set(DataComponents.CAN_PLACE_ON, canPlaceOnAny)
     }
 
     private fun ItemStack.allowBreaking(game: Ctf) {
@@ -146,7 +149,7 @@ internal object CtfItems {
                         .of(blocks, Blocks.WOOL.red, Blocks.WOOL.blue, Blocks.WARPED_PLANKS, Blocks.CRIMSON_PLANKS)
                         .build()
                 )
-            ),
+            )
         )
     }
 

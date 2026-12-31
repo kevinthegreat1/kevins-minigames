@@ -161,7 +161,7 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
         loadout.applyGear(player)
         if (!options.wizardBattle.value) loadout.giveItem(player, ItemStack(Items.ARROW, 12))
         loadout.giveItem(player, ItemStack(Items.BREAD, 8))
-        loadout.giveItem(player, CtfItems.teamWoolStack(sideOf(player), 32))
+        loadout.giveItem(player, CtfItems.teamWoolStack(this, sideOf(player), 32))
         if (options.apocalypse.value) loadout.giveItem(player, CtfItems.flamethrowerStack(5))
         addEffect(player, MobEffects.RESISTANCE, 3 * 20, 17)
         addEffect(player, MobEffects.STRENGTH, 3 * 20, 1)
@@ -222,9 +222,8 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
         if (!started || !hasPlayer(player) || player.isSpectator) return InteractionResult.PASS
         val stack = player.getItemInHand(hand)
         if (CtfItems.isBuildBlock(stack)) {
-            val context = BlockPlaceContext(player, hand, stack, hitResult)
-            if (!inBounds(context.clickedPos)) return InteractionResult.FAIL
-            return (stack.item as BlockItem).place(context)
+            val target = BlockPlaceContext(player, hand, stack, hitResult).clickedPos
+            return if (inBounds(target)) InteractionResult.PASS else InteractionResult.FAIL
         }
         val itemId = CtfItems.customItemId(stack)
         if (itemId != null) return CtfItems.handleUse(this, player, hand, stack, hitResult)
