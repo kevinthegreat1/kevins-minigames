@@ -65,6 +65,7 @@ abstract class AbstractMinigame<out T : MinigameType>(
     override fun addPlayer(player: ServerPlayer): Boolean {
         if (!started) mapManager.prepareLobby()
         if (!playerManager.addPlayer(player)) return false
+        scoreboardManager.onJoin(player)
         if (started) respawnManager.onJoin(player) else playerManager.configureLobby(player)
         return true
     }
@@ -74,7 +75,8 @@ abstract class AbstractMinigame<out T : MinigameType>(
     override fun isEliminated(player: ServerPlayer) = eliminationManager.isEliminated(player)
 
     override fun removePlayer(player: ServerPlayer, preserveTeam: Boolean): Boolean {
-        if (!playerManager.removePlayer(player, preserveTeam)) return false
+        if (!playerManager.removePlayer(player)) return false
+        scoreboardManager.removePlayer(player, preserveTeam)
         respawnManager.removePlayer(player)
         eliminationManager.checkEnd()
         return true

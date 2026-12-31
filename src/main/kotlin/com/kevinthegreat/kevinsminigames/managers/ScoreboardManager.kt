@@ -12,12 +12,25 @@ import net.minecraft.world.scores.criteria.ObjectiveCriteria
 import java.util.*
 
 class ScoreboardManager(private val minigame: Minigame) {
+    private val gameTeam = addTeam("game", TeamColor.WHITE, suffix = null)
 
-    internal fun addTeam(name: String, color: TeamColor) =
+    internal fun addTeam(name: String, color: TeamColor, suffix: String? = " [$name]") =
         minigame.server.scoreboard.addPlayerTeam("${minigame.type.id.namespace}_${minigame.type.id.path}_$name")
             .also { it.setPlayerPrefix(Component.literal("[${minigame.type.name}] ")) }
             .also { it.color = Optional.of(color) }
-            .also { it.setPlayerSuffix(Component.literal(" [$name]")) }
+            .also { if (suffix != null) it.setPlayerSuffix(Component.literal(suffix)) }
+
+    internal fun onJoin(player: ServerPlayer) {
+        if (player.team !in minigame.teams.keys) {
+            minigame.server.scoreboard.addPlayerToTeam(player.scoreboardName, gameTeam)
+        }
+    }
+
+    internal fun removePlayer(player: ServerPlayer, preserveTeam: Boolean) {
+        if (player.team == gameTeam || (!preserveTeam && player.team in minigame.teams.keys)) {
+            minigame.server.scoreboard.removePlayerFromTeam(player.scoreboardName)
+        }
+    }
 
     internal fun addObjective(
         name: String,
@@ -69,6 +82,7 @@ class ScoreboardManager(private val minigame: Minigame) {
 
     internal fun cleanUp() {
         minigame.teams.keys.forEach(minigame.server.scoreboard::removePlayerTeam)
+        minigame.server.scoreboard.removePlayerTeam(gameTeam)
         minigame.objectives.keys.forEach(minigame.server.scoreboard::removeObjective)
     }
 }

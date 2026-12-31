@@ -26,12 +26,9 @@ class PlayerManager(
 
     internal fun hasPlayer(player: ServerPlayer) = players.contains(player)
 
-    internal fun removePlayer(player: ServerPlayer, preserveTeam: Boolean): Boolean {
+    internal fun removePlayer(player: ServerPlayer): Boolean {
         if (!players.remove(player)) return false
 
-        if (!preserveTeam && player.team in minigame.teams.keys) {
-            minigame.server.scoreboard.removePlayerFromTeam(player.scoreboardName)
-        }
         scoreboardManager.resetScores(player)
         clearPlayerState(player)
         if (player.isSpectator) player.setGameMode(minigame.type.gameMode)
