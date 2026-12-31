@@ -12,11 +12,12 @@ class EliminationManager(private val minigame: Minigame, private val playerManag
     fun isEliminated(player: ServerPlayer) = player.uuid in eliminated
 
     internal fun onRespawn(player: ServerPlayer): Boolean {
-        if (minigame !is EliminationGame || !minigame.shouldEliminate(player)) return false
-
-        eliminated += player.uuid
+        if (!isEliminated(player)) {
+            if (minigame !is EliminationGame || !minigame.shouldEliminate(player)) return false
+            eliminated += player.uuid
+            checkEnd()
+        }
         player.setGameMode(GameType.SPECTATOR)
-        checkEnd()
         return true
     }
 

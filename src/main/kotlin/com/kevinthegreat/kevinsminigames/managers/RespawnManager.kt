@@ -16,6 +16,20 @@ class RespawnManager(
 ) {
     private val respawnTimers = mutableMapOf<ServerPlayer, Int>()
 
+    internal fun onJoin(player: ServerPlayer) {
+        if (!minigame.started) return
+        if (minigame.teams.isNotEmpty() && player.team !in minigame.teams.keys) {
+            playerManager.configureSpectator(player)
+            player.sendSystemMessage(Component.literal("You are a spectator until you join a team. Use /minigame team <team> to join."))
+            return
+        }
+        if (eliminationManager.onRespawn(player)) {
+            playerManager.configureSpectator(player)
+            return
+        }
+        playerManager.configurePlayer(player)
+    }
+
     internal fun onRespawn(oldPlayer: ServerPlayer, newPlayer: ServerPlayer, alive: Boolean) {
         if (!playerManager.players.remove(oldPlayer)) return
         playerManager.players.add(newPlayer)

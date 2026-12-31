@@ -9,8 +9,8 @@ import com.kevinthegreat.kevinsminigames.games.PvpGame
 import com.kevinthegreat.kevinsminigames.managers.MapManager
 import com.kevinthegreat.kevinsminigames.options.MinigameOptions
 import com.kevinthegreat.kevinsminigames.options.ObjectiveOptions
+import com.kevinthegreat.kevinsminigames.options.PlayerOptions
 import com.kevinthegreat.kevinsminigames.options.SpawnOptions
-import com.kevinthegreat.kevinsminigames.options.TeamOptions
 import com.kevinthegreat.kevinsminigames.shops.ScoreboardCurrency
 import com.kevinthegreat.kevinsminigames.shops.Shop
 import com.kevinthegreat.kevinsminigames.utils.sendMessage
@@ -66,9 +66,18 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
 
     override val teams get() = options.selectedMap.let {
         mapOf(
-            redTeam to TeamOptions(spawn = SpawnOptions(it.redSpawn, it.spawnYaw(it.redSpawn), 0f)),
-            blueTeam to TeamOptions(spawn = SpawnOptions(it.blueSpawn, it.spawnYaw(it.blueSpawn), 0f)),
+            redTeam to PlayerOptions(spawn = SpawnOptions(it.redSpawn, it.spawnYaw(it.redSpawn), 0f)),
+            blueTeam to PlayerOptions(spawn = SpawnOptions(it.blueSpawn, it.spawnYaw(it.blueSpawn), 0f)),
         )
+    }
+
+    override val defaultPlayerOptions get() = options.selectedMap.let {
+        val center = BlockPos(
+            (it.blueSpawn.x + it.redSpawn.x) / 2,
+            maxOf(it.blueSpawn.y, it.redSpawn.y),
+            (it.blueSpawn.z + it.redSpawn.z) / 2,
+        )
+        PlayerOptions(spawn = SpawnOptions(center))
     }
 
     private val coinsObjective = addObjective(
@@ -115,8 +124,8 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
     private val shopInteractions = mutableListOf<Pair<Interaction, Display.BlockDisplay>>()
     internal var winningSide: TeamSide? = null
 
-    override fun removePlayer(player: ServerPlayer): Boolean {
-        val removed = super.removePlayer(player)
+    override fun removePlayer(player: ServerPlayer, preserveTeam: Boolean): Boolean {
+        val removed = super.removePlayer(player, preserveTeam)
         if (removed) {
             if (started) flags.onPlayerRemoved(player)
             combat.onPlayerRemoved(player)
@@ -348,7 +357,7 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
                 Component.literal("You got a flag! Bring it back to your base!").withStyle(ChatFormatting.YELLOW)
             } else {
                 val side = sideOf(player)
-                val captured = flags.capturedCount(side?.opponent ?: TeamSide.RED)
+                val captured = side?.let(flags::capturedCount) ?: 0
                 val carried = flags.isCarrying(player)
                 Component.empty()
                     .append(Component.literal("Coins: ").withStyle(ChatFormatting.GOLD))

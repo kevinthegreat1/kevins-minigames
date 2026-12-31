@@ -22,8 +22,8 @@ class MinigameManager(val server: MinecraftServer) {
         return if (getMinigameOrCreate(minigame).addPlayer(player)) MinigameJoinResult.SUCCESS else MinigameJoinResult.ALREADY_JOINED
     }
 
-    fun removePlayer(player: ServerPlayer) = games.values.filter { it.hasPlayer(player) }
-        .map { it.removePlayer(player) }
+    fun removePlayer(player: ServerPlayer, preserveTeam: Boolean = false) = games.values.filter { it.hasPlayer(player) }
+        .map { it.removePlayer(player, preserveTeam) }
         .any()
 
     fun joinTeam(minigame: Minigame, player: ServerPlayer, team: PlayerTeam): Boolean {

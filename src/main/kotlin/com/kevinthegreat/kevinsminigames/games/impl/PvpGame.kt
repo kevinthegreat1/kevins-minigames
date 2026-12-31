@@ -7,7 +7,7 @@ import com.kevinthegreat.kevinsminigames.games.PvpGame as PvpGameApi
 import com.kevinthegreat.kevinsminigames.options.MinigameOptions
 import com.kevinthegreat.kevinsminigames.options.ObjectiveOptions
 import com.kevinthegreat.kevinsminigames.options.OptionsGroup
-import com.kevinthegreat.kevinsminigames.options.TeamOptions
+import com.kevinthegreat.kevinsminigames.options.PlayerOptions
 import net.minecraft.network.chat.Component
 import net.minecraft.server.MinecraftServer
 import net.minecraft.world.entity.EquipmentSlot
@@ -18,7 +18,7 @@ import net.minecraft.world.scores.DisplaySlot
 import net.minecraft.world.scores.criteria.ObjectiveCriteria
 
 class PvpGame(server: MinecraftServer) : GameWithOptions<PvpGame.Companion>(Companion, server), PvpGameApi {
-    override val defaultTeamOptions = TeamOptions(
+    override val defaultPlayerOptions = PlayerOptions(
         persistentItems = mapOf(
             0 to ItemStackTemplate(Items.IRON_SWORD),
             EquipmentSlot.FEET.getIndex(Inventory.INVENTORY_SIZE) to ItemStackTemplate(Items.IRON_BOOTS),

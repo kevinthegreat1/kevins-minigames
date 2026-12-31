@@ -65,7 +65,7 @@ object KevinsMinigames : ModInitializer {
 
 		ServerTickEvents.END_LEVEL_TICK.register { minigameManagers[it.server]?.tick(it) }
 		ServerPlayConnectionEvents.DISCONNECT.register { listener, server ->
-			minigameManagers[server]?.removePlayer(listener.player)
+			minigameManagers[server]?.removePlayer(listener.player, true)
 		}
 		ServerLivingEntityEvents.AFTER_DEATH.register { entity, source ->
 			if (entity is ServerPlayer) minigameManagers[entity.level().server]?.onDeath(entity, source)

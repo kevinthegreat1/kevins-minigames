@@ -3,14 +3,12 @@ package com.kevinthegreat.kevinsminigames.managers
 import com.kevinthegreat.kevinsminigames.games.GameWithLobby
 import com.kevinthegreat.kevinsminigames.games.GameWithMap
 import com.kevinthegreat.kevinsminigames.games.Minigame
+import com.kevinthegreat.kevinsminigames.options.MapOptions
 import net.minecraft.core.BlockPos
-import net.minecraft.resources.Identifier
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
-import net.minecraft.world.level.block.Mirror
-import net.minecraft.world.level.block.Rotation
 import net.minecraft.world.level.block.entity.StructureBlockEntity
 import net.minecraft.world.level.levelgen.structure.BoundingBox
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings
@@ -26,61 +24,39 @@ class MapManager(private val minigame: Minigame) {
 
     internal fun prepareLobby() {
         if (minigame !is GameWithLobby || lobbyPrepared) return
-        lobbyBoundingBox = place(
-            minigame.lobbyTemplate,
-            minigame.lobbyOrigin,
-            Rotation.NONE,
-            Mirror.NONE,
-            lobbyBoundingBox,
-            "Lobby",
-        )
+        lobbyBoundingBox = place(minigame.lobby, lobbyBoundingBox, "Lobby")
         lobbyPrepared = true
         minigame.onLobbyReset(this)
     }
 
     internal fun prepareMap() {
         if (minigame !is GameWithMap) return
-        val map = minigame.map
-        boundingBox = place(
-            map.template,
-            map.origin,
-            map.rotation,
-            map.mirror,
-            boundingBox,
-            "Map",
-        )
+        boundingBox = place(minigame.map, boundingBox, "Map")
         minigame.onMapReset(this)
     }
 
-    private fun place(
-        templateId: Identifier,
-        origin: BlockPos,
-        rotation: Rotation,
-        mirror: Mirror,
-        oldBounds: BoundingBox?,
-        label: String,
-    ): BoundingBox {
-        val template = minigame.server.structureTemplateManager.get(templateId).orElse(null)
-            ?: throw IllegalStateException("$label template $templateId for ${minigame.type.name} not found")
-        check(template.size.x >= 1 && template.size.y >= 1 && template.size.z >= 1) { "$label template $templateId for ${minigame.type.name} is empty" }
+    private fun place(map: MapOptions, oldBounds: BoundingBox?, label: String): BoundingBox {
+        val template = minigame.server.structureTemplateManager.get(map.template).orElse(null)
+            ?: throw IllegalStateException("$label template ${map.template} for ${minigame.type.name} not found")
+        check(template.size.x >= 1 && template.size.y >= 1 && template.size.z >= 1) { "$label template ${map.template} for ${minigame.type.name} is empty" }
 
         val settings = StructurePlaceSettings()
-            .setRotation(rotation)
-            .setMirror(mirror)
-        val bounds = template.getBoundingBox(settings, origin)
+            .setRotation(map.rotation)
+            .setMirror(map.mirror)
+        val bounds = template.getBoundingBox(settings, map.origin)
 
         oldBounds?.takeIf { it != bounds }?.let(::clear)
         clear(bounds)
 
         val placed = template.placeInWorld(
             minigame.level,
-            origin,
-            origin,
+            map.origin,
+            map.origin,
             settings,
             StructureBlockEntity.createRandom(0),
             Block.UPDATE_CLIENTS,
         )
-        check(placed) { "Failed to place $label template $templateId for ${minigame.type.name}" }
+        check(placed) { "Failed to place $label template ${map.template} for ${minigame.type.name}" }
 
         return bounds
     }

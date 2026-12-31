@@ -3,7 +3,7 @@ package com.kevinthegreat.kevinsminigames.games
 import com.kevinthegreat.kevinsminigames.MinigameType
 import com.kevinthegreat.kevinsminigames.managers.*
 import com.kevinthegreat.kevinsminigames.options.ObjectiveOptions
-import com.kevinthegreat.kevinsminigames.options.TeamOptions
+import com.kevinthegreat.kevinsminigames.options.PlayerOptions
 import com.kevinthegreat.kevinsminigames.shops.Shop
 import com.kevinthegreat.kevinsminigames.utils.MinigameEndResult
 import com.kevinthegreat.kevinsminigames.utils.MinigameStartResult
@@ -41,8 +41,8 @@ abstract class AbstractMinigame<out T : MinigameType>(
     val respawnManager = RespawnManager(this, playerManager, eliminationManager)
     val shopManager = ShopManager(this)
 
-    override val teams: Map<PlayerTeam, TeamOptions> = emptyMap()
-    override val defaultTeamOptions = TeamOptions()
+    override val teams: Map<PlayerTeam, PlayerOptions> = emptyMap()
+    override val defaultPlayerOptions = PlayerOptions()
     override val objectives: Map<Objective, ObjectiveOptions> = emptyMap()
     override val shops: Map<Identifier, Shop> = emptyMap()
 
@@ -52,8 +52,6 @@ abstract class AbstractMinigame<out T : MinigameType>(
     private var endTick = -1
 
     protected fun addTeam(name: String, color: TeamColor) = scoreboardManager.addTeam(name, color)
-
-    protected fun getTeamOptions(team: PlayerTeam?) = playerManager.getTeamOptions(team)
 
     protected fun addObjective(
         name: String,
@@ -66,15 +64,17 @@ abstract class AbstractMinigame<out T : MinigameType>(
 
     override fun addPlayer(player: ServerPlayer): Boolean {
         if (!started) mapManager.prepareLobby()
-        return playerManager.addPlayer(player)
+        if (!playerManager.addPlayer(player)) return false
+        if (started) respawnManager.onJoin(player) else playerManager.configureLobby(player)
+        return true
     }
 
     override fun hasPlayer(player: ServerPlayer) = playerManager.hasPlayer(player)
 
     override fun isEliminated(player: ServerPlayer) = eliminationManager.isEliminated(player)
 
-    override fun removePlayer(player: ServerPlayer): Boolean {
-        if (!playerManager.removePlayer(player)) return false
+    override fun removePlayer(player: ServerPlayer, preserveTeam: Boolean): Boolean {
+        if (!playerManager.removePlayer(player, preserveTeam)) return false
         respawnManager.removePlayer(player)
         eliminationManager.checkEnd()
         return true

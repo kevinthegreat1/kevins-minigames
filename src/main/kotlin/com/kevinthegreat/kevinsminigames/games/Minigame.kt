@@ -2,7 +2,7 @@ package com.kevinthegreat.kevinsminigames.games
 
 import com.kevinthegreat.kevinsminigames.MinigameType
 import com.kevinthegreat.kevinsminigames.options.ObjectiveOptions
-import com.kevinthegreat.kevinsminigames.options.TeamOptions
+import com.kevinthegreat.kevinsminigames.options.PlayerOptions
 import com.kevinthegreat.kevinsminigames.shops.Shop
 import com.kevinthegreat.kevinsminigames.utils.MinigameEndResult
 import net.minecraft.resources.Identifier
@@ -17,8 +17,8 @@ interface Minigame {
     val server: MinecraftServer
     val level: ServerLevel
 
-    val teams: Map<PlayerTeam, TeamOptions>
-    val defaultTeamOptions: TeamOptions
+    val teams: Map<PlayerTeam, PlayerOptions>
+    val defaultPlayerOptions: PlayerOptions
     val objectives: Map<Objective, ObjectiveOptions>
     val shops: Map<Identifier, Shop>
 
@@ -30,7 +30,7 @@ interface Minigame {
 
     fun isEliminated(player: ServerPlayer): Boolean
 
-    fun removePlayer(player: ServerPlayer): Boolean
+    fun removePlayer(player: ServerPlayer, preserveTeam: Boolean = false): Boolean
 
     fun joinTeam(player: ServerPlayer, team: PlayerTeam)
 

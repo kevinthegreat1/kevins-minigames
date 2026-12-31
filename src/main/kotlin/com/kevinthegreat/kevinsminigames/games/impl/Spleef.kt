@@ -6,8 +6,8 @@ import com.kevinthegreat.kevinsminigames.games.EliminationGame
 import com.kevinthegreat.kevinsminigames.games.GameWithMap
 import com.kevinthegreat.kevinsminigames.games.AbstractMinigame
 import com.kevinthegreat.kevinsminigames.options.MapOptions
+import com.kevinthegreat.kevinsminigames.options.PlayerOptions
 import com.kevinthegreat.kevinsminigames.options.SpawnOptions
-import com.kevinthegreat.kevinsminigames.options.TeamOptions
 import net.minecraft.core.BlockPos
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceKey
@@ -20,7 +20,7 @@ import net.minecraft.world.level.GameType
 class Spleef(server: MinecraftServer) : AbstractMinigame<Spleef.Companion>(Companion, server), GameWithMap, EliminationGame {
     override val map = MapOptions(id, name)
 
-    override val defaultTeamOptions = TeamOptions(
+    override val defaultPlayerOptions = PlayerOptions(
         spawn = SpawnOptions(BlockPos(4, 1, 4)),
         persistentItems = mapOf(0 to ItemStackTemplate(Items.IRON_SHOVEL)),
     )
