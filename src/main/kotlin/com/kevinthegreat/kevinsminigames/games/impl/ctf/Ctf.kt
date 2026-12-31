@@ -50,6 +50,7 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.BlockHitResult
+import net.minecraft.world.scores.DisplaySlot
 import net.minecraft.world.scores.Objective
 import net.minecraft.world.scores.TeamColor
 import net.minecraft.world.scores.criteria.ObjectiveCriteria
@@ -85,6 +86,7 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
     private val killsObjective = addObjective("kills", ObjectiveCriteria.KILL_COUNT_PLAYERS, "Kills", displayAutoUpdate = true)
     internal val flagsStolenObjective = addObjective("flags_stolen", ObjectiveCriteria.DUMMY, "Flags Stolen", displayAutoUpdate = true)
     internal val flagsCapturedObjective = addObjective("flags_captured", ObjectiveCriteria.DUMMY, "Flags Captured", displayAutoUpdate = true)
+    private val healthObjective = addObjective("health", ObjectiveCriteria.HEALTH, "Health")
 
     override val objectives = mapOf(
         coinsObjective to ObjectiveOptions(),
@@ -92,6 +94,7 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
         killsObjective to ObjectiveOptions(),
         flagsStolenObjective to ObjectiveOptions(),
         flagsCapturedObjective to ObjectiveOptions(),
+        healthObjective to ObjectiveOptions(DisplaySlot.BELOW_NAME),
     )
 
     internal val coins = ScoreboardCurrency(this, coinsObjective)

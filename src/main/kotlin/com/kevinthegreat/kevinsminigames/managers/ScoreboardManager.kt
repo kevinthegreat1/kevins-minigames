@@ -36,17 +36,19 @@ class ScoreboardManager(private val minigame: Minigame) {
     )
 
     internal fun initScores(player: ServerPlayer) =
-        minigame.objectives.keys.forEach { minigame.server.scoreboard.getOrCreatePlayerScore(player, it, true).set(0) }
+        minigame.objectives.keys.filterNot { it.criteria.isReadOnly }
+            .forEach { minigame.server.scoreboard.getOrCreatePlayerScore(player, it, true).set(0) }
 
     internal fun resetScores(player: ServerPlayer) =
-        minigame.objectives.keys.forEach { minigame.server.scoreboard.resetSinglePlayerScore(player, it) }
+        minigame.objectives.keys.filterNot { it.criteria.isReadOnly }
+            .forEach { minigame.server.scoreboard.resetSinglePlayerScore(player, it) }
 
     internal fun showObjectives() = minigame.objectives.forEach { (objective, options) ->
         options.displaySlot?.let { minigame.server.scoreboard.setDisplayObjective(it, objective) }
     }
 
     internal fun showResults(players: Collection<ServerPlayer>) {
-        minigame.objectives.forEach { (objective, options) ->
+        minigame.objectives.filterKeys { !it.criteria.isReadOnly }.forEach { (objective, options) ->
             sendMessage(players, objective.displayName)
 
             val comparator = compareBy<Pair<Component, ReadOnlyScoreInfo>> { (_, score) -> score.value() }
