@@ -58,6 +58,6 @@ internal class CtfRewards(private val game: Ctf) {
                 .append(Component.literal(" with a 10 kill streak!").withStyle(ChatFormatting.GOLD))
             else -> return
         }
-        sendMessage(game.playerManager.players, message)
+        sendMessage(game.players, message)
     }
 }

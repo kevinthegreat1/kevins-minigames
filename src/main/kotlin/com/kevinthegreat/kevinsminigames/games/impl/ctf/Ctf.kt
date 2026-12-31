@@ -56,6 +56,7 @@ import net.minecraft.world.scores.TeamColor
 import net.minecraft.world.scores.criteria.ObjectiveCriteria
 import org.joml.Quaternionf
 import org.joml.Vector3f
+import java.util.UUID
 import kotlin.math.max
 
 class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, server), GameWithMap, PvpGame, EliminationGame {
@@ -121,7 +122,10 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
     internal val loadout = CtfLoadout(this)
     internal val rewards = CtfRewards(this)
 
-    private val shopInteractions = mutableListOf<Pair<Interaction, Display.BlockDisplay>>()
+    internal val players get() = playerManager.players
+    internal val mapBounds get() = mapManager.boundingBox
+
+    private val shopInteractions = mutableListOf<Pair<UUID, UUID>>()
     internal var winningSide: TeamSide? = null
 
     override fun removePlayer(player: ServerPlayer, preserveTeam: Boolean): Boolean {
@@ -207,7 +211,7 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
 
     override fun onUseEntity(player: ServerPlayer, entity: Entity, hand: InteractionHand): InteractionResult {
         if (!started || !hasPlayer(player) || player.isSpectator) return InteractionResult.PASS
-        if (shopInteractions.any { it.first.id == entity.id }) {
+        if (shopInteractions.any { it.first == entity.uuid }) {
             shopManager.openShop(player, CtfShop.ID)
             return InteractionResult.SUCCESS
         }
@@ -218,8 +222,9 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
         if (!started || !hasPlayer(player) || player.isSpectator) return InteractionResult.PASS
         val stack = player.getItemInHand(hand)
         if (CtfItems.isBuildBlock(stack)) {
-            val target = BlockPlaceContext(player, hand, stack, hitResult).clickedPos
-            return if (inBounds(target)) InteractionResult.PASS else InteractionResult.FAIL
+            val context = BlockPlaceContext(player, hand, stack, hitResult)
+            if (!inBounds(context.clickedPos)) return InteractionResult.FAIL
+            return (stack.item as BlockItem).place(context)
         }
         val itemId = CtfItems.customItemId(stack)
         if (itemId != null) return CtfItems.handleUse(this, player, hand, stack, hitResult)
@@ -387,15 +392,15 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
             interaction.setPos(pos.x, pos.y + 0.5, pos.z)
             interaction.customName = Component.literal("Shop").withStyle(ChatFormatting.GOLD)
             level.addFreshEntity(interaction)
-            shopInteractions += interaction to display
+            shopInteractions += interaction.uuid to display.uuid
         }
     }
 
     private fun cleanupWorldEntities() {
         flags.cleanup()
-        shopInteractions.forEach { (interaction, display) ->
-            interaction.discard()
-            display.discard()
+        shopInteractions.forEach { (interactionUuid, displayUuid) ->
+            level.getEntity(interactionUuid)?.discard()
+            level.getEntity(displayUuid)?.discard()
         }
         shopInteractions.clear()
         combat.cleanup()
@@ -406,7 +411,7 @@ class Ctf(server: MinecraftServer) : GameWithOptions<Ctf.Companion>(Companion, s
         override val name = "Capture the Flag"
         override val minPlayers = 2
         override val dimension: ResourceKey<Level> = ResourceKey.create(Registries.DIMENSION, id)
-        override val gameMode = GameType.SURVIVAL
+        override val gameMode = GameType.ADVENTURE
         override val options = CtfOptions()
         override val timeLimit get() = options.timeLimit.value
         override val respawnDelay = 5 * 20

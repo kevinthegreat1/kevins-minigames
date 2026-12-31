@@ -76,7 +76,7 @@ internal class CtfCombat(private val game: Ctf) {
         trappedPlayers.remove(player.uuid)?.let { restoreTrapped(player, it) }
     }
 
-    private fun findPlayer(uuid: UUID) = game.playerManager.players.firstOrNull { it.uuid == uuid }
+    private fun findPlayer(uuid: UUID) = game.players.firstOrNull { it.uuid == uuid }
 
     fun launchProjectile(player: ServerPlayer, kind: ProjectileKind, speed: Double, maxTicks: Int) {
         val look = player.lookAngle
@@ -138,7 +138,7 @@ internal class CtfCombat(private val game: Ctf) {
     }
 
     fun randomMapPosition(): Vec3 {
-        val bounds = game.mapManager.boundingBox ?: return Vec3(1000.5, 100.0, 1000.5)
+        val bounds = game.mapBounds ?: return Vec3(1000.5, 100.0, 1000.5)
         val x = Random.nextInt(bounds.minX() + 4, bounds.maxX() - 3) + 0.5
         val z = Random.nextInt(bounds.minZ() + 4, bounds.maxZ() - 3) + 0.5
         for (y in bounds.maxY() - 10 downTo bounds.minY()) {
@@ -381,7 +381,7 @@ internal class CtfCombat(private val game: Ctf) {
                 iterator.remove()
                 continue
             }
-            val collector = game.playerManager.players.firstOrNull {
+            val collector = game.players.firstOrNull {
                 !it.isSpectator && it.distanceToSqr(pickup.entity) <= 2.25
             }
             if (collector != null) {
@@ -404,7 +404,7 @@ internal class CtfCombat(private val game: Ctf) {
     }
 
     private fun sendParticlesToTeam(side: TeamSide, particle: ParticleOptions, pos: Vec3, count: Int, dx: Double, dy: Double, dz: Double, speed: Double) {
-        for (player in game.playerManager.players) {
+        for (player in game.players) {
             if (game.sideOf(player) == side) {
                 game.level.sendParticles(player, particle, true, true, pos.x, pos.y, pos.z, count, dx, dy, dz, speed)
             }
@@ -413,7 +413,7 @@ internal class CtfCombat(private val game: Ctf) {
 
     private fun hasEnemyWithin(side: TeamSide, pos: Vec3, radius: Double): Boolean {
         val radiusSq = radius * radius
-        return game.playerManager.players.any {
+        return game.players.any {
             !it.isSpectator && !it.isDeadOrDying &&
                 game.sideOf(it)?.let { playerSide -> playerSide != side } == true &&
                 it.distanceToSqr(pos) <= radiusSq
@@ -422,7 +422,7 @@ internal class CtfCombat(private val game: Ctf) {
 
     private fun forEachEnemyPlayer(side: TeamSide, pos: Vec3, radius: Double, action: (ServerPlayer) -> Unit) {
         val radiusSq = radius * radius
-        for (player in game.playerManager.players.toList()) {
+        for (player in game.players.toList()) {
             if (player.isSpectator || player.isDeadOrDying) continue
             val playerSide = game.sideOf(player) ?: continue
             if (playerSide == side) continue

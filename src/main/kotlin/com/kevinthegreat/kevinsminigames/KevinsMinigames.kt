@@ -64,6 +64,9 @@ object KevinsMinigames : ModInitializer {
 		MinigameCommands.init()
 
 		ServerTickEvents.END_LEVEL_TICK.register { minigameManagers[it.server]?.tick(it) }
+		ServerPlayConnectionEvents.JOIN.register { listener, _, server ->
+			minigameManagers[server]?.onPlayerJoin(listener.player)
+		}
 		ServerPlayConnectionEvents.DISCONNECT.register { listener, server ->
 			minigameManagers[server]?.removePlayer(listener.player, true)
 		}

@@ -98,7 +98,7 @@ class PlayerManager(
         val yaw = spawn?.yaw ?: respawnData.yaw
         val pitch = spawn?.pitch ?: respawnData.pitch
         player.setRespawnPosition(ServerPlayer.RespawnConfig(LevelData.RespawnData(GlobalPos(minigame.level.dimension(), pos), yaw, pitch), true), false)
-        player.teleportTo(minigame.level, pos.x.toDouble(), pos.y.toDouble(), pos.z.toDouble(), emptySet(), yaw, pitch, true)
+        player.teleportTo(minigame.level, pos.x + 0.5, pos.y.toDouble(), pos.z + 0.5, emptySet(), yaw, pitch, true)
     }
 
     internal fun cleanUp() {

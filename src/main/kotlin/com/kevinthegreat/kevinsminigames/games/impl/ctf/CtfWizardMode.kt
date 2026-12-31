@@ -56,7 +56,7 @@ internal class CtfWizardMode(private val game: Ctf) {
             CtfItems.ITEM_SCROLL_BLINK -> {
                 val look = player.lookAngle
                 val target = player.position().add(look.scale(8.0))
-                val bounds = game.mapManager.boundingBox
+                val bounds = game.mapBounds
                 if (bounds == null || (target.x in bounds.minX().toDouble()..bounds.maxX() + 1.0 && target.z in bounds.minZ().toDouble()..bounds.maxZ() + 1.0)) {
                     player.teleportTo(game.level, target.x, max(target.y, game.level.minY + 1.0), target.z, emptySet(), player.yRot, player.xRot, true)
                 }

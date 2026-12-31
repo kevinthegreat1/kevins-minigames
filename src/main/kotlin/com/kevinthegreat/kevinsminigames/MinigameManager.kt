@@ -4,10 +4,12 @@ import com.kevinthegreat.kevinsminigames.games.AbstractMinigame
 import com.kevinthegreat.kevinsminigames.games.Minigame
 import com.kevinthegreat.kevinsminigames.utils.MinigameEndResult
 import com.kevinthegreat.kevinsminigames.utils.MinigameJoinResult
+import com.kevinthegreat.kevinsminigames.utils.clearPlayerState
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.damagesource.DamageSource
+import net.minecraft.world.level.GameType
 import net.minecraft.world.scores.PlayerTeam
 
 class MinigameManager(val server: MinecraftServer) {
@@ -16,6 +18,16 @@ class MinigameManager(val server: MinecraftServer) {
     fun getMinigame(minigame: MinigameType) = games[minigame]
     fun getMinigameOrCreate(minigame: MinigameType) = games.getOrPut(minigame) { minigame.create(server) }
     fun getMinigameOf(player: ServerPlayer) = games.values.firstOrNull { it.hasPlayer(player) }
+
+    fun onPlayerJoin(player: ServerPlayer) {
+        val overworld = server.overworld()
+        val spawn = overworld.respawnData
+        val pos = spawn.pos()
+        clearPlayerState(player)
+        player.setGameMode(GameType.ADVENTURE)
+        player.setRespawnPosition(ServerPlayer.RespawnConfig(spawn, true), false)
+        player.teleportTo(overworld, pos.x + 0.5, pos.y.toDouble(), pos.z + 0.5, emptySet(), spawn.yaw, spawn.pitch, true)
+    }
 
     fun addPlayer(minigame: MinigameType, player: ServerPlayer): MinigameJoinResult {
         getMinigameOf(player)?.let { if (it.type != minigame) return MinigameJoinResult.IN_ANOTHER_GAME }

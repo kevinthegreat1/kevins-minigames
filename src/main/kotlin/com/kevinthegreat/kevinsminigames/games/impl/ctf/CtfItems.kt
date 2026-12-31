@@ -2,6 +2,7 @@ package com.kevinthegreat.kevinsminigames.games.impl.ctf
 
 import com.kevinthegreat.kevinsminigames.utils.onInventoryChanged
 import net.minecraft.ChatFormatting
+import net.minecraft.advancements.predicates.BlockPredicate
 import net.minecraft.core.Direction
 import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.Registries
@@ -21,6 +22,7 @@ import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.EquipmentSlotGroup
 import net.minecraft.world.entity.ai.attributes.AttributeModifier
 import net.minecraft.world.entity.ai.attributes.Attributes
+import net.minecraft.world.item.AdventureModePredicate
 import net.minecraft.world.item.DyeColor
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
@@ -134,6 +136,20 @@ internal object CtfItems {
         return ItemStack(block.asItem(), count)
     }
 
+    private fun ItemStack.allowBreaking(game: Ctf) {
+        val blocks = game.server.registryAccess().lookupOrThrow(Registries.BLOCK)
+        set(
+            DataComponents.CAN_BREAK,
+            AdventureModePredicate(
+                listOf(
+                    BlockPredicate.Builder.block()
+                        .of(blocks, Blocks.WOOL.red, Blocks.WOOL.blue, Blocks.WARPED_PLANKS, Blocks.CRIMSON_PLANKS)
+                        .build()
+                )
+            ),
+        )
+    }
+
     fun addEnchantment(server: MinecraftServer, stack: ItemStack, key: ResourceKey<Enchantment>, level: Int) {
         val holder = server.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(key).orElse(null) ?: return
         val mutable = ItemEnchantments.Mutable(ItemEnchantments.EMPTY)
@@ -192,6 +208,7 @@ internal object CtfItems {
         }
         return ItemStack(item).apply {
             set(DataComponents.UNBREAKABLE, Unit.INSTANCE)
+            allowBreaking(game)
             if (state.meleeEnchantLevel > 0) addEnchantment(game.server, this, Enchantments.SHARPNESS, state.meleeEnchantLevel)
         }
     }
@@ -200,18 +217,21 @@ internal object CtfItems {
         val state = game.playerStates.state(player)
         return ItemStack(Items.BOW).apply {
             set(DataComponents.UNBREAKABLE, Unit.INSTANCE)
+            allowBreaking(game)
             if (state.rangedEnchantLevel > 0) addEnchantment(game.server, this, Enchantments.POWER, state.rangedEnchantLevel)
         }
     }
 
     fun shearsStack(game: Ctf) = ItemStack(Items.SHEARS).apply {
         set(DataComponents.UNBREAKABLE, Unit.INSTANCE)
+        allowBreaking(game)
         addEnchantment(game.server, this, Enchantments.EFFICIENCY, 4)
         setCustomItem(this, ITEM_SHEARS)
     }
 
     fun axeStack(game: Ctf) = ItemStack(Items.STONE_AXE).apply {
         set(DataComponents.UNBREAKABLE, Unit.INSTANCE)
+        allowBreaking(game)
         set(
             DataComponents.ATTRIBUTE_MODIFIERS,
             ItemAttributeModifiers.builder()

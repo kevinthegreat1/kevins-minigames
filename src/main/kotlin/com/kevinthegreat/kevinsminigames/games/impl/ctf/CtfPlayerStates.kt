@@ -34,7 +34,7 @@ internal class CtfPlayerStates(private val game: Ctf) {
     }
 
     fun tick() {
-        for (player in game.playerManager.players.toList()) {
+        for (player in game.players.toList()) {
             val state = states[player.uuid] ?: continue
             if (state.itemCooldown > 0) state.itemCooldown--
             if (state.killStreakTimer > 0) {

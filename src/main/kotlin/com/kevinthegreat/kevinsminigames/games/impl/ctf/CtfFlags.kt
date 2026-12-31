@@ -55,8 +55,8 @@ private class FlagState(val type: FlagType) {
     var status = FlagStatus.HOME
     var holder: UUID? = null
     var dropTicks = 0
-    var display: Display.BlockDisplay? = null
-    var interaction: Interaction? = null
+    var displayUuid: UUID? = null
+    var interactionUuid: UUID? = null
 }
 
 internal class CtfFlags(private val game: Ctf) {
@@ -82,7 +82,7 @@ internal class CtfFlags(private val game: Ctf) {
     }
 
     fun clearCarriedOnEnd() {
-        game.playerManager.players.forEach { player ->
+        game.players.forEach { player ->
             val flag = carryingFlag(player) ?: return@forEach
             flag.holder = null
             flag.status = FlagStatus.HOME
@@ -116,7 +116,7 @@ internal class CtfFlags(private val game: Ctf) {
         flags.values.firstOrNull { it.status == FlagStatus.CARRIED && it.holder == player.uuid }
 
     private fun flagForEntity(entity: Entity) =
-        flags.values.firstOrNull { it.interaction?.id == entity.id }
+        flags.values.firstOrNull { it.interactionUuid == entity.uuid }
 
     private fun interactWithFlag(player: ServerPlayer, flag: FlagState): InteractionResult {
         val side = game.sideOf(player) ?: return InteractionResult.CONSUME
@@ -156,7 +156,7 @@ internal class CtfFlags(private val game: Ctf) {
         flag.dropTicks = 0
         spawnFlagEntities(flag, pos.add(0.0, 1.0, 0.0), pos.add(0.0, 0.25, 0.0))
         sendMessage(
-            game.playerManager.players, Component.empty()
+            game.players, Component.empty()
             .append(player.displayName)
             .append(Component.literal(" has dropped the ").withStyle(ChatFormatting.GRAY))
             .append(Component.literal(flag.type.displayName).withStyle(flag.type.color, ChatFormatting.BOLD))
@@ -170,7 +170,7 @@ internal class CtfFlags(private val game: Ctf) {
                 flag.dropTicks++
                 if (flag.dropTicks >= 300) returnFlagHome(flag, announce = true)
             } else if (flag.status == FlagStatus.CARRIED) {
-                val player = game.playerManager.players.firstOrNull { it.uuid == flag.holder }
+                val player = game.players.firstOrNull { it.uuid == flag.holder }
                 if (player == null) {
                     returnFlagHome(flag, announce = false)
                 } else if (player.isAlive) {
@@ -187,7 +187,7 @@ internal class CtfFlags(private val game: Ctf) {
 
     fun checkCaptures() {
         if (!game.started) return
-        for (player in game.playerManager.players.toList()) {
+        for (player in game.players.toList()) {
             if (!game.started) break
             if (player.isSpectator) continue
             val side = game.sideOf(player) ?: continue
@@ -204,7 +204,7 @@ internal class CtfFlags(private val game: Ctf) {
     fun checkEliminationWin() {
         if (!game.started || !Ctf.options.elimination.value) return
         val winner = TeamSide.entries.firstOrNull { side ->
-            capturedCount(side) >= 2 && game.playerManager.players.none { game.sideOf(it) == side.opponent && !game.isEliminated(it) }
+            capturedCount(side) >= 2 && game.players.none { game.sideOf(it) == side.opponent && !game.isEliminated(it) }
         } ?: return
         game.winningSide = winner
         game.requestEnd()
@@ -234,15 +234,15 @@ internal class CtfFlags(private val game: Ctf) {
         interaction.setPos(interactionPos.x, interactionPos.y, interactionPos.z)
         interaction.customName = Component.literal(flag.type.displayName).withStyle(flag.type.color)
         game.level.addFreshEntity(interaction)
-        flag.display = display
-        flag.interaction = interaction
+        flag.displayUuid = display.uuid
+        flag.interactionUuid = interaction.uuid
     }
 
     private fun removeFlagEntities(flag: FlagState) {
-        flag.display?.discard()
-        flag.interaction?.discard()
-        flag.display = null
-        flag.interaction = null
+        flag.displayUuid?.let(game.level::getEntity)?.discard()
+        flag.interactionUuid?.let(game.level::getEntity)?.discard()
+        flag.displayUuid = null
+        flag.interactionUuid = null
     }
 
     private fun pickupFlag(flag: FlagState, player: ServerPlayer) {
@@ -258,7 +258,7 @@ internal class CtfFlags(private val game: Ctf) {
         game.gems.deposit(player, 8)
         carryPause[player.uuid] = 60
         sendMessage(
-            game.playerManager.players, Component.empty()
+            game.players, Component.empty()
             .append(player.displayName)
             .append(Component.literal(" has stolen the ").withStyle(ChatFormatting.GRAY))
             .append(Component.literal(flag.type.displayName).withStyle(flag.type.color, ChatFormatting.BOLD))
@@ -270,7 +270,7 @@ internal class CtfFlags(private val game: Ctf) {
         spawnFlagAtHome(flag)
         if (announce) {
             sendMessage(
-                game.playerManager.players, Component.empty()
+                game.players, Component.empty()
                 .append(Component.literal("The ").withStyle(ChatFormatting.GRAY))
                 .append(Component.literal(flag.type.displayName).withStyle(flag.type.color, ChatFormatting.BOLD))
                 .append(Component.literal(" has been returned!").withStyle(ChatFormatting.GRAY)))
@@ -290,7 +290,7 @@ internal class CtfFlags(private val game: Ctf) {
             if (side == TeamSide.RED) ChatFormatting.RED else ChatFormatting.BLUE
         )
         sendMessage(
-            game.playerManager.players, Component.empty()
+            game.players, Component.empty()
             .append(player.displayName)
             .append(Component.literal(" has captured the ").withStyle(ChatFormatting.GRAY))
             .append(Component.literal(flag.type.displayName).withStyle(flag.type.color, ChatFormatting.BOLD))
@@ -301,7 +301,7 @@ internal class CtfFlags(private val game: Ctf) {
         if (capturedCount(side) >= 2) {
             if (Ctf.options.elimination.value) {
                 val losing = if (side == TeamSide.RED) TeamSide.BLUE else TeamSide.RED
-                sendMessage(game.playerManager.players, Component.literal("${losing.displayName} has lost both flags! They will no longer respawn on death.").withStyle(if (losing == TeamSide.RED) ChatFormatting.RED else ChatFormatting.BLUE))
+                sendMessage(game.players, Component.literal("${losing.displayName} has lost both flags! They will no longer respawn on death.").withStyle(if (losing == TeamSide.RED) ChatFormatting.RED else ChatFormatting.BLUE))
                 checkEliminationWin()
             } else {
                 game.winningSide = side
